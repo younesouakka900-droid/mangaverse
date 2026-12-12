@@ -108,6 +108,12 @@ async function cloudinaryUpload(file) {
 }
 
 // ─── XSS Protection: تنظيف نصوص المستخدمين ───
+function _cleanUrl(url){
+  if(!url) return "";
+  const u = String(url).trim();
+  if(!/^https?:\/\//i.test(u)) return "";
+  return u.replace(/["'<>`\\\s()]/g, c => "%" + c.charCodeAt(0).toString(16).toUpperCase().padStart(2,"0"));
+}
 function sanitize(str){
   if(!str) return "";
   return String(str)
@@ -488,7 +494,7 @@ window.loadTrending = async () => {
         <div class="work-card trending-card" onclick="openWork('${w.id}')">
           <div class="work-thumb">
             ${w.coverUrl
-              ? `<img loading="lazy" src="${w.coverUrl}" alt="${sanitize(w.title||"")}">` 
+              ? `<img loading="lazy" src="${_cleanUrl(w.coverUrl)}" alt="${sanitize(w.title||"")}">` 
               : `<div class="work-thumb-def">📚</div>`}
             <div class="trend-rank">#${i+1}</div>
             <div class="work-badge-wrap">
@@ -523,7 +529,7 @@ window.loadTrending = async () => {
         cList.innerHTML = creators.map((u,i) => {
           const initials = (u.name||"?").substring(0,2).toUpperCase();
           const avStyle  = u.avatarUrl
-            ? `background-image:url(${u.avatarUrl});background-size:cover;background-position:center`
+            ? `background-image:url(${_cleanUrl(u.avatarUrl)});background-size:cover;background-position:center`
             : `background:var(--red)`;
           return `
             <div class="creator-row" onclick="openPublicProfile('${u.id}')">
@@ -669,12 +675,12 @@ window.loadHeroSlider=async()=>{
 
     const workSlides = slides.map((w,i)=>`
       <div class="hslide ${i===0?"active":""}" data-id="${w.id}"
-        style="background-image:linear-gradient(to left,transparent 30%,rgba(8,8,15,.95) 70%),url('${w.coverUrl||""}');background-size:cover;background-position:center">
+        style="background-image:linear-gradient(to left,transparent 30%,rgba(8,8,15,.95) 70%),url('${_cleanUrl(w.coverUrl)}');background-size:cover;background-position:center">
         <div class="hslide-content">
-          <div class="hslide-badge">${statusBadge(w.status)} ${w.genre}</div>
-          <h2 class="hslide-title">${w.title}</h2>
-          <p class="hslide-desc">${(w.desc||"").substring(0,120)}...</p>
-          <div class="hslide-meta">\u270d\ufe0f ${w.authorName||""} ${w.authorVerified?'<span class="vbadge">\u2746 \u0645\u0648\u062b\u0642</span>':''} &nbsp;\u2022&nbsp; \ud83d\udc41 ${w.views||0} &nbsp;\u2022&nbsp; \u2b50 ${(w.rating||0).toFixed(1)}</div>
+          <div class="hslide-badge">${statusBadge(w.status)} ${sanitize(w.genre)}</div>
+          <h2 class="hslide-title">${sanitize(w.title)}</h2>
+          <p class="hslide-desc">${sanitize((w.desc||"").substring(0,120))}...</p>
+          <div class="hslide-meta">\u270d\ufe0f ${sanitize(w.authorName||"")} ${w.authorVerified?'<span class="vbadge">\u2746 \u0645\u0648\u062b\u0642</span>':''} &nbsp;\u2022&nbsp; \ud83d\udc41 ${Number(w.views)||0} &nbsp;\u2022&nbsp; \u2b50 ${(Number(w.rating)||0).toFixed(1)}</div>
           <div class="hslide-btns">
             <button class="hslide-btn-p" onclick="openWork('${w.id}')">\ud83d\udcd6 \u0627\u0642\u0631\u0623 \u0627\u0644\u0622\u0646</button>
             <button class="hslide-btn-o" onclick="event.stopPropagation();toggleBookmark('${w.id}')">\ud83d\udd16 \u062d\u0641\u0638</button>
@@ -762,7 +768,7 @@ function workCard(w){
   const escapedTitle = safeTitle.replace(/'/g,"\\'");
   return `<div class="work-card ${isCS?'coming-soon-card ':'' }" onclick="${isCS?'openWork(\''+w.id+'\')'  :'openWork(\''+w.id+'\')'}">
     <div class="work-thumb">
-      ${w.coverUrl?`<img loading="lazy" src="${w.coverUrl}" alt="${safeTitle}">`:`<div class="work-thumb-def">📚</div>`}
+      ${w.coverUrl?`<img loading="lazy" src="${_cleanUrl(w.coverUrl)}" alt="${safeTitle}">`:`<div class="work-thumb-def">📚</div>`}
       <div class="work-badge-wrap">
         <span class="work-badge">${safeType}</span>
         <span class="status-badge ${statusClass(w.status)}">${safeStatus}</span>
@@ -813,7 +819,7 @@ window.openWork=async id=>{
   ]).catch(()=>{});
 
   G("wm-cover").innerHTML=w.coverUrl
-    ?`<img src="${w.coverUrl}" style="width:100%;height:100%;object-fit:cover;border-radius:12px;">`
+    ?`<img src="${_cleanUrl(w.coverUrl)}" style="width:100%;height:100%;object-fit:cover;border-radius:12px;">`
     :`<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:5rem;background:linear-gradient(135deg,#1a1a2e,#e8192c20);border-radius:12px">📚</div>`;
 
   // XSS-safe: نستخدم textContent للبيانات القادمة من المستخدمين
@@ -1387,7 +1393,7 @@ window.openPdfViewer = async (src, title, w) => {
     _pdfTotal=_pdfDoc.numPages;_pdfPage=1;
     _updatePdfNav();await _renderPdfPage(_pdfPage);
   }catch(e){
-    wrap.innerHTML=`<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:50vh;gap:1.2rem;padding:2rem;text-align:center"><div style="font-size:3.5rem">📄</div><div style="font-weight:800;font-size:1.05rem;color:rgba(255,255,255,.85)">${title||"الملف"}</div><div style="font-size:.82rem;color:rgba(255,255,255,.4);max-width:280px;line-height:1.6">يمكن قراءة هذا الملف عبر تطبيق PDF على هاتفك</div><a href="${src}" target="_blank" rel="noopener" style="background:var(--red);color:#fff;padding:.9rem 2.2rem;border-radius:14px;font-family:'Tajawal';font-weight:800;font-size:1rem;text-decoration:none">📥 افتح PDF مباشرة</a></div>`;
+    wrap.innerHTML=`<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:50vh;gap:1.2rem;padding:2rem;text-align:center"><div style="font-size:3.5rem">📄</div><div style="font-weight:800;font-size:1.05rem;color:rgba(255,255,255,.85)">${sanitize(title||"الملف")}</div><div style="font-size:.82rem;color:rgba(255,255,255,.4);max-width:280px;line-height:1.6">يمكن قراءة هذا الملف عبر تطبيق PDF على هاتفك</div><a href="${_cleanUrl(src)}" target="_blank" rel="noopener" style="background:var(--red);color:#fff;padding:.9rem 2.2rem;border-radius:14px;font-family:'Tajawal';font-weight:800;font-size:1rem;text-decoration:none">📥 افتح PDF مباشرة</a></div>`;
   }
 };
 
@@ -1804,7 +1810,7 @@ window.openAdminDashboard=async()=>{
     const w=d.data();
     return `<div class="admin-row">
       <div class="admin-row-info">
-        ${w.coverUrl?`<img src="${w.coverUrl}" class="admin-thumb">`:'<div class="admin-thumb-def">📚</div>'}
+        ${w.coverUrl?`<img src="${_cleanUrl(w.coverUrl)}" class="admin-thumb">`:'<div class="admin-thumb-def">📚</div>'}
         <div>
           <div class="admin-row-title">${sanitize(w.title||"")}</div>
           <div class="admin-row-meta">✍️ ${sanitize(w.authorName||"")} &nbsp;•&nbsp; 👁 ${w.views||0} &nbsp;•&nbsp; 💬 تعليقات</div>
@@ -2142,7 +2148,7 @@ window.loadSimilarWorks = async (workId, genre, type) => {
         style="cursor:pointer;border-radius:10px;overflow:hidden;border:1px solid var(--br);transition:border .2s"
         onmouseover="this.style.borderColor='var(--red)'" onmouseout="this.style.borderColor='var(--br)'">
         ${w.coverUrl
-          ? `<img src="${w.coverUrl}" style="width:100%;aspect-ratio:3/4;object-fit:cover;display:block" loading="lazy">`
+          ? `<img src="${_cleanUrl(w.coverUrl)}" style="width:100%;aspect-ratio:3/4;object-fit:cover;display:block" loading="lazy">`
           : `<div style="width:100%;aspect-ratio:3/4;background:var(--s2);display:flex;align-items:center;justify-content:center;font-size:2rem">📚</div>`}
         <div style="padding:.4rem .5rem;font-size:.72rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${sanitize(w.title||"")}</div>
       </div>`).join("");
@@ -2185,7 +2191,7 @@ async function loadChatList() {
     }));
     G("chat-list-body").innerHTML = items.map(item => `
       <div class="chat-list-item ${item.unread?'chat-unread':''}" onclick="openChatRoom('${item.otherUid}','${sanitize(item.other.name||item.otherUid)}','${item.id}')">
-        <div class="chat-av" style="${item.other.avatarUrl?`background-image:url(${item.other.avatarUrl});background-size:cover;background-position:center`:'background:var(--red)'}">
+        <div class="chat-av" style="${item.other.avatarUrl?`background-image:url(${_cleanUrl(item.other.avatarUrl)});background-size:cover;background-position:center`:'background:var(--red)'}">
           ${item.other.avatarUrl?"":(item.other.name||"?").substring(0,1).toUpperCase()}
         </div>
         <div style="flex:1;min-width:0">
@@ -2763,7 +2769,7 @@ window.openPublicProfile = async (uid) => {
     ];
     G("pp-social-links").innerHTML = socialLinks.filter(l=>sc[l.key]).map(l=>{
       const url = l.base ? l.base+sc[l.key] : sc[l.key];
-      return `<a href="${url}" target="_blank" rel="noopener noreferrer" class="social-pill">${l.icon} ${sanitize(sc[l.key])}</a>`;
+      return `<a href="${_cleanUrl(url)||"#"}" target="_blank" rel="noopener noreferrer" class="social-pill">${l.icon} ${sanitize(sc[l.key])}</a>`;
     }).join("") || '<span style="color:var(--mu);font-size:.82rem">لا توجد روابط</span>';
 
     // ── أعمال المبدع — بدون orderBy لتجنب مشكلة Composite Index ──
@@ -2819,7 +2825,7 @@ window.loadProfile=async()=>{
     ];
     socialBox.innerHTML=links.filter(l=>sc[l.key]).map(l=>{
       const url=l.base?l.base+sc[l.key]:sc[l.key];
-      return `<a href="${url}" target="_blank" class="social-pill">${l.icon} ${sc[l.key]}</a>`;
+      return `<a href="${_cleanUrl(url)||"#"}" target="_blank" rel="noopener noreferrer" class="social-pill">${l.icon} ${sanitize(sc[l.key])}</a>`;
     }).join("") || '<span style="color:var(--mu);font-size:.85rem">لم تضف روابط بعد</span>';
   }
   // إحصائيات إضافية
@@ -2939,10 +2945,10 @@ window.loadProfile=async()=>{
       <div onclick="openWork('${w.id}')" style="display:flex;align-items:center;gap:1rem;background:rgba(255,255,255,.04);border:1px solid var(--br);border-radius:12px;padding:.8rem 1rem;cursor:pointer;transition:border .2s" onmouseover="this.style.borderColor='var(--red)'" onmouseout="this.style.borderColor='var(--br)'">
         <div style="font-size:1.4rem;font-weight:900;color:${i===0?'var(--gold)':i===1?'#C0C0C0':'#CD7F32'};min-width:28px;text-align:center">${i===0?'🥇':i===1?'🥈':'🥉'}</div>
         <div style="flex:1;min-width:0">
-          <div style="font-weight:800;font-size:.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${w.title||""}</div>
+          <div style="font-weight:800;font-size:.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${sanitize(w.title||"")}</div>
           <div style="font-size:.75rem;color:var(--mu);margin-top:.2rem">👁 ${(w.views||0).toLocaleString("ar")} مشاهدة &nbsp;•&nbsp; ❤️ ${(w.likes||0).toLocaleString("ar")}</div>
         </div>
-        <div style="font-size:.75rem;color:var(--mu);white-space:nowrap">${w.genre||""}</div>
+        <div style="font-size:.75rem;color:var(--mu);white-space:nowrap">${sanitize(w.genre||"")}</div>
       </div>`).join("");
   }
 };
