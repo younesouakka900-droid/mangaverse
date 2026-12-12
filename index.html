@@ -8723,6 +8723,9 @@ window.mahbaraTab = (tab, btn) => {
   if(tab==='articles') loadMahbaraArticles();
 };
 
+// حماية: تنظيف أي نص قادم من المستخدمين قبل عرضه (يمنع XSS)
+const _mhEsc = s => String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+
 window.loadMahbaraArticles = async () => {
   const grid = document.getElementById('mahbara-articles-grid');
   if(!grid) return;
@@ -8748,13 +8751,13 @@ window.loadMahbaraArticles = async () => {
       const clr = catColors[p.cat]||'#c084fc';
       return `<div style="background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:1.4rem;transition:border-color .2s" onmouseover="this.style.borderColor='rgba(192,132,252,.3)'" onmouseout="this.style.borderColor='rgba(255,255,255,.08)'">
         <div style="display:flex;align-items:center;gap:.7rem;margin-bottom:.8rem;flex-wrap:wrap">
-          <span style="background:rgba(0,0,0,.3);border:1px solid ${clr}33;color:${clr};font-size:.72rem;font-weight:800;padding:.18rem .6rem;border-radius:20px">${p.cat||'مقال'}</span>
+          <span style="background:rgba(0,0,0,.3);border:1px solid ${clr}33;color:${clr};font-size:.72rem;font-weight:800;padding:.18rem .6rem;border-radius:20px">${_mhEsc(p.cat||'مقال')}</span>
           <span style="color:rgba(255,255,255,.25);font-size:.78rem">${date}</span>
-          <span style="color:rgba(255,255,255,.3);font-size:.78rem;margin-right:auto">✍️ ${p.authorName||'مجهول'}</span>
+          <span style="color:rgba(255,255,255,.3);font-size:.78rem;margin-right:auto">✍️ ${_mhEsc(p.authorName||'مجهول')}</span>
         </div>
-        <h3 style="color:#e8e0d4;font-size:1.05rem;font-weight:800;margin:0 0 .6rem">${p.title||''}</h3>
-        <p style="color:rgba(255,255,255,.5);font-size:.88rem;line-height:1.75;margin:0">${preview}</p>
-        ${body.length>200?`<button onclick="openMahbaraPost(${JSON.stringify(d.id)})" style="margin-top:.8rem;background:transparent;border:1px solid rgba(192,132,252,.25);color:#c084fc;font-family:'Tajawal';font-size:.82rem;padding:.35rem .9rem;border-radius:8px;cursor:pointer">اقرأ المزيد ←</button>`:''}
+        <h3 style="color:#e8e0d4;font-size:1.05rem;font-weight:800;margin:0 0 .6rem">${_mhEsc(p.title||'')}</h3>
+        <p style="color:rgba(255,255,255,.5);font-size:.88rem;line-height:1.75;margin:0">${_mhEsc(preview)}</p>
+        ${body.length>200?`<button onclick="openMahbaraPost('${_mhEsc(d.id)}')" style="margin-top:.8rem;background:transparent;border:1px solid rgba(192,132,252,.25);color:#c084fc;font-family:'Tajawal';font-size:.82rem;padding:.35rem .9rem;border-radius:8px;cursor:pointer">اقرأ المزيد ←</button>`:''}
       </div>`;
     }).join('');
   } catch(e) {
@@ -8816,13 +8819,13 @@ window.openMahbaraPost = async (id) => {
     overlay.innerHTML=`<div style="background:#12121f;border:1px solid rgba(192,132,252,.2);border-radius:20px;width:100%;max-width:660px;max-height:90vh;overflow-y:auto;padding:2rem">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:1.5rem">
         <div>
-          <span style="color:#c084fc;font-size:.8rem;font-weight:700">${p.cat||'مقال'} • ${date}</span>
-          <h2 style="color:#e8e0d4;font-size:1.3rem;font-weight:900;margin:.4rem 0 0">${p.title||''}</h2>
-          <span style="color:rgba(255,255,255,.3);font-size:.82rem">✍️ ${p.authorName||'مجهول'}</span>
+          <span style="color:#c084fc;font-size:.8rem;font-weight:700">${_mhEsc(p.cat||'مقال')} • ${date}</span>
+          <h2 style="color:#e8e0d4;font-size:1.3rem;font-weight:900;margin:.4rem 0 0">${_mhEsc(p.title||'')}</h2>
+          <span style="color:rgba(255,255,255,.3);font-size:.82rem">✍️ ${_mhEsc(p.authorName||'مجهول')}</span>
         </div>
         <button onclick="this.closest('[style*=fixed]').remove();document.body.style.overflow=''" style="background:rgba(255,255,255,.08);border:none;color:#e8e0d4;width:34px;height:34px;border-radius:8px;cursor:pointer;font-size:1.1rem;flex-shrink:0">✕</button>
       </div>
-      <div style="color:rgba(255,255,255,.7);font-size:.95rem;line-height:1.9;white-space:pre-wrap">${p.body||''}</div>
+      <div style="color:rgba(255,255,255,.7);font-size:.95rem;line-height:1.9;white-space:pre-wrap">${_mhEsc(p.body||'')}</div>
     </div>`;
     document.body.appendChild(overlay);
     document.body.style.overflow='hidden';
