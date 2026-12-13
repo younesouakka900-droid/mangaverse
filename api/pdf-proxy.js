@@ -6,7 +6,11 @@ export default async function handler(req, res) {
   if (req.method === 'OPTIONS') return res.status(200).end();
 
   const { file } = req.query;
-  if (!file) return res.status(400).json({ error: 'file مطلوب' });
+
+  // اسم ملف بسيط فقط (حروف وأرقام ونقطة وشرطة) لمنع الخروج من المجلد
+  if (typeof file !== 'string' || !/^[A-Za-z0-9._-]{1,200}$/.test(file) || file.includes('..')) {
+    return res.status(400).json({ error: 'اسم الملف غير صالح' });
+  }
 
   const GH_TOKEN = process.env.GITHUB_TOKEN;
   const rawUrl = `https://raw.githubusercontent.com/younesouakka900-droid/mangaverse-pdf/main/files/${file}`;
@@ -20,9 +24,10 @@ export default async function handler(req, res) {
 
     const buf = await r.arrayBuffer();
     res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'public, max-age=86400');
     res.send(Buffer.from(buf));
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    res.status(500).json({ error: 'خطأ في الخادم' });
   }
 }
