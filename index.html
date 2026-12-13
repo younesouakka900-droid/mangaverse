@@ -1631,7 +1631,7 @@ function _buildCommentEl(d, wid, isReply=false){
     delBtn.textContent="🗑️";
     delBtn.title="حذف التعليق";
     delBtn.style.cssText="background:rgba(232,25,44,.12);border:1px solid rgba(232,25,44,.25);color:var(--red);border-radius:6px;padding:.2rem .45rem;cursor:pointer;font-size:.75rem;";
-    delBtn.onclick=()=>window.adminDeleteComment(wid, d.id, c.text);
+    delBtn.onclick=()=>window.adminDeleteComment(wid, d.id, c.text, c.authorId);
     actRow.appendChild(delBtn);
   }
 
@@ -1836,8 +1836,8 @@ window.adminDeleteWork=async(id,title)=>{
   }catch(e){ toast("❌ فشل الحذف: "+e.message,"e"); }
 };
 
-window.adminDeleteComment=async(wid,cid,text)=>{
-  if(!isAdmin()) return;
+window.adminDeleteComment=async(wid,cid,text,authorId)=>{
+  if(!CU || !(isAdmin() || authorId===CU.uid)) return;
   if(!confirm("حذف هذا التعليق؟")) return;
   try{
     await deleteDoc(doc(db,"works",wid,"comments",cid));
