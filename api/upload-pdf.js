@@ -6,24 +6,75 @@ export const config = {
   },
 };
 
-export default async function handler(req, res) {
-  if (req.method !== 'POST') {
-    return res.status(405).json({ error: 'Method not allowed' });
-  }
+// المواقع المسموح لها باستدعاء هذه الواجهة من المتصفح
+const ALLOWED_ORIGINS = [
+  'https://mangaverse.top',
+  'https://www.mangaverse.top',
+  'https://mangaverse-one-lac.vercel.app',
+];
 
-  res.setHeader('Access-Control-Allow-Origin', '*');
+// مفتاح Firebase العام (ظاهر أصلاً في صفحة الموقع) للتحقق من هوية المستخدم
+const FIREBASE_API_KEY = 'AIzaSyAzRxV19fXvYjY_3LSmW2LVnIYrCbkaVOk';
+
+async function verifyFirebaseUser(req) {
+  const h = req.headers.authorization || '';
+  const idToken = h.startsWith('Bearer ') ? h.slice(7) : '';
+  if (!idToken) return null;
+  try {
+    const r = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${FIREBASE_API_KEY}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken }),
+      }
+    );
+    if (!r.ok) return null;
+    const d = await r.json().catch(() => ({}));
+    return d.users && d.users[0] ? d.users[0] : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+export default async function handler(req, res) {
+  const origin = req.headers.origin;
+  if (origin && ALLOWED_ORIGINS.includes(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  }
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
   }
+  if (req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  // لا رفع إلا لمستخدم مسجّل الدخول
+  const user = await verifyFirebaseUser(req);
+  if (!user) {
+    return res.status(401).json({ error: 'يجب تسجيل الدخول أولاً' });
+  }
 
   try {
-    const { fileName, fileBase64 } = req.body;
+    const { fileName, fileBase64 } = req.body || {};
 
-    if (!fileName || !fileBase64) {
+    if (typeof fileName !== 'string' || typeof fileBase64 !== 'string' || !fileName || !fileBase64) {
       return res.status(400).json({ error: 'fileName و fileBase64 مطلوبان' });
+    }
+
+    const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-80);
+    if (!/\.pdf$/i.test(safeName)) {
+      return res.status(400).json({ error: 'يُسمح برفع ملفات PDF فقط' });
+    }
+
+    // التأكد أن المحتوى PDF فعلاً (يبدأ بـ %PDF)
+    const head = Buffer.from(fileBase64.slice(0, 16), 'base64').toString('latin1');
+    if (!head.startsWith('%PDF')) {
+      return res.status(400).json({ error: 'الملف ليس PDF صالحاً' });
     }
 
     const GH_TOKEN  = process.env.GITHUB_TOKEN;
@@ -35,7 +86,6 @@ export default async function handler(req, res) {
       return res.status(500).json({ error: 'GITHUB_TOKEN غير موجود' });
     }
 
-    const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, '_');
     const uniqueName = `${Date.now()}_${safeName}`;
     const path = `files/${uniqueName}`;
 
@@ -57,15 +107,13 @@ export default async function handler(req, res) {
     );
 
     if (!ghRes.ok) {
-      const err = await ghRes.json().catch(() => ({}));
-      return res.status(500).json({ error: err.message || 'فشل الرفع' });
+      return res.status(500).json({ error: 'فشل الرفع' });
     }
 
-    // استخدام proxy بدل jsDelivr لتجنب مشكلة الـ cache
     const cdnUrl = `https://mangaverse-one-lac.vercel.app/api/pdf-proxy?file=${uniqueName}`;
     return res.status(200).json({ url: cdnUrl });
 
   } catch (err) {
-    return res.status(500).json({ error: err.message || 'خطأ غير متوقع' });
+    return res.status(500).json({ error: 'خطأ غير متوقع' });
   }
 }
