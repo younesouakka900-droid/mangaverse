@@ -49,9 +49,11 @@ async function githubUploadPDF(file) {
   });
 
   // إرسال الملف إلى Vercel Function (الـ token سري على السيرفر)
+  const idToken = auth.currentUser ? await auth.currentUser.getIdToken() : null;
+  if (!idToken) throw new Error("يجب تسجيل الدخول أولاً");
   const r = await fetch('/api/upload-pdf', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + idToken },
     body: JSON.stringify({
       fileName: file.name,
       fileBase64: base64,
@@ -59,6 +61,7 @@ async function githubUploadPDF(file) {
   });
 
   if (!r.ok) {
+    if (r.status === 413) throw new Error("حجم الملف كبير على الرفع الحالي (الحد نحو 3MB)");
     const err = await r.json().catch(() => ({}));
     throw new Error(err.error || "فشل الرفع إلى GitHub");
   }
