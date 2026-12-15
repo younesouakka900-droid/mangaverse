@@ -39,7 +39,7 @@ const CLD_CLOUD  = "ddogh7kzj";
 const CLD_PRESET = "yex2npxo";
 
 // ─── GitHub PDF Storage (عبر Vercel Serverless Function) ───
-async function githubUploadPDF(file) {
+async function githubUploadPDFLegacy(file) {
   // تحويل الملف إلى base64
   const base64 = await new Promise((res, rej) => {
     const reader = new FileReader();
@@ -68,6 +68,44 @@ async function githubUploadPDF(file) {
 
   const data = await r.json();
   return data.url;
+}
+
+// ─── رفع PDF: مباشرة إلى Cloudflare R2 (بلا حد 4.5MB)، مع رجوع للطريقة القديمة للملفات الصغيرة ───
+async function githubUploadPDF(file) {
+  const idToken = auth.currentUser ? await auth.currentUser.getIdToken() : null;
+  if (!idToken) throw new Error("يجب تسجيل الدخول أولاً");
+
+  let signed = null, signErr = null;
+  try {
+    const sr = await fetch('/api/r2-sign', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + idToken },
+      body: JSON.stringify({ fileName: file.name, size: file.size, contentType: 'application/pdf' }),
+    });
+    const sd = await sr.json().catch(() => ({}));
+    if (sr.ok && sd.uploadUrl) signed = sd; else signErr = { status: sr.status, msg: sd.error };
+  } catch (e) {
+    signErr = { status: 0, msg: e.message };
+  }
+
+  if (!signed) {
+    if (signErr.status === 400 || signErr.status === 401) throw new Error(signErr.msg || "تعذر تجهيز الرفع");
+    if (file.size <= 3 * 1024 * 1024) return await githubUploadPDFLegacy(file);
+    throw new Error("خدمة رفع الملفات الكبيرة غير جاهزة بعد (الحد الحالي 3MB)");
+  }
+
+  let put;
+  try {
+    put = await fetch(signed.uploadUrl, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/pdf' },
+      body: file,
+    });
+  } catch (e) {
+    throw new Error("تعذر الاتصال بمساحة التخزين، تحقق من إعدادات CORS");
+  }
+  if (!put.ok) throw new Error("فشل الرفع إلى مساحة التخزين (" + put.status + ")");
+  return signed.publicUrl;
 }
 
 async function cloudinaryUpload(file) {
