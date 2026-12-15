@@ -17,6 +17,14 @@
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@300;400;500;700;800;900&family=Bebas+Neue&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
 
 <script type="module">
+window._dlUrl = function(url, name){
+  const u = String(url||"");
+  if(!/^https:\/\/[^/]+\.r2\.dev\//.test(u)) return u;
+  const fn = encodeURIComponent(String(name||"book.pdf").replace(/[\r\n"]/g,""));
+  const sep = u.includes("?") ? "&" : "?";
+  return u + sep + "response-content-disposition=" + encodeURIComponent("attachment; filename*=UTF-8''" + fn);
+};
+
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged, updateProfile,
   GoogleAuthProvider, signInWithPopup, sendEmailVerification }
@@ -952,7 +960,7 @@ window.openWork=async id=>{
     };
   } else if(w.fileType==="base64"&&w.fileUrl){
     rb.textContent="📥 تحميل PDF";
-    rb.onclick=()=>{ const a=document.createElement("a"); a.href=w.fileUrl; a.download=w.fileName||"manga.pdf"; a.click(); };
+    rb.onclick=()=>{ const a=document.createElement("a"); a.href=window._dlUrl(w.fileUrl, w.fileName||"manga.pdf"); a.download=w.fileName||"manga.pdf"; a.click(); };
   } else if(w.fileUrl?.startsWith("http") && (w.fileUrl.includes(".pdf") || w.fileUrl.includes("/raw/") || w.type==="رواية" || w.type==="كتاب")){
     rb.textContent="📖 قراءة في القارئ";
     rb.onclick=()=>{ closeModal("m-work"); openPdfViewer(w.fileUrl, w.fileName||w.title, w); };
@@ -1015,7 +1023,7 @@ window.openWork=async id=>{
   // ✅ تعقيم جميع الروابط قبل الإدراج في HTML
   const _safeUrl=(url)=>{ if(!url) return ""; const u=String(url); return (u.startsWith("http://")||u.startsWith("https://"))?encodeURI(u):""; };
   if(w.fileType==="pdf" && w.fileUrl?.startsWith("http")){
-    ex+=`<a href="${_safeUrl(w.fileUrl)}" download="${sanitize(w.fileName||w.title+'.pdf')}" target="_blank" rel="noopener noreferrer" class="wa-btn wa-download">${_dlLabel(w.type)}</a>`;
+    ex+=`<a href="${_safeUrl(window._dlUrl(w.fileUrl, w.fileName||w.title+'.pdf'))}" download="${sanitize(w.fileName||w.title+'.pdf')}" target="_blank" rel="noopener noreferrer" class="wa-btn wa-download">${_dlLabel(w.type)}</a>`;
   } else if(w.fileType==="link" && w.fileUrl?.startsWith("http")){
     ex+=`<a href="${_safeUrl(w.fileUrl)}" target="_blank" rel="noopener noreferrer" class="wa-btn wa-download">${_dlLabel(w.type)}</a>`;
   }
