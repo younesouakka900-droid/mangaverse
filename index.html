@@ -8283,9 +8283,10 @@ window.loadPodcastFeed = async (rssUrl) => {
   list.style.display="block";
   list.innerHTML='<div style="text-align:center;padding:1.2rem;color:rgba(255,255,255,.3);font-size:.82rem"><span class="spin">⏳</span> جاري تحميل الحلقات...</div>';
   try{
-    const proxy=`https://api.allorigins.win/get?url=${encodeURIComponent(rssUrl)}`;
-    const resp=await fetch(proxy);const data=await resp.json();
-    const xml=new DOMParser().parseFromString(data.contents,"text/xml");
+    const resp=await fetch(`/api/rss-feed?url=${encodeURIComponent(rssUrl)}`);
+    if(!resp.ok) throw new Error("feed");
+    const xmlText=await resp.text();
+    const xml=new DOMParser().parseFromString(xmlText,"text/xml");
     const title=xml.querySelector("channel > title")?.textContent||"";
     if(feedTitle)feedTitle.textContent=title;
     const items=Array.from(xml.querySelectorAll("item")).slice(0,30);
