@@ -1965,10 +1965,10 @@ window.openChapters = async (workId) => {
   openModal("m-chapters");
 
   try {
+    // بدون orderBy لتجنّب الحاجة إلى فهرس مركّب في Firestore؛ الترتيب يتم هنا
     const snap = await getDocs(query(
       collection(db,"chapters"),
-      where("workId","==",workId),
-      orderBy("order","asc")
+      where("workId","==",workId)
     ));
 
     if(snap.empty){
@@ -1976,7 +1976,8 @@ window.openChapters = async (workId) => {
       return;
     }
 
-    window._currentChapters = snap.docs.map(d=>({id:d.id,...d.data()}));
+    window._currentChapters = snap.docs.map(d=>({id:d.id,...d.data()}))
+      .sort((a,b)=>(a.order||0)-(b.order||0));
     
     // آخر فصل قرأه المستخدم
     let lastRead = -1;
@@ -2001,7 +2002,8 @@ window.openChapters = async (workId) => {
       </div>`).join("");
 
   }catch(e){
-    G("chapters-list").innerHTML = '<div class="empty-state">❌ خطأ في التحميل</div>';
+    console.error("chapters error:", e);
+    G("chapters-list").innerHTML = '<div class="empty-state">❌ خطأ في التحميل<br><small style="opacity:.6;font-size:.7rem">'+sanitize(String(e && e.message || "").slice(0,160))+'</small></div>';
   }
 };
 
