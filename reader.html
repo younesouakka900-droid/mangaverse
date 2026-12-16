@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>قارئ الكتب</title>
+<style>
+:root{--bg:#0d0d14;--bar:#15151f;--tx:#eee;--mu:#9a9ab0;--ac:#e8192c;--br:rgba(255,255,255,.1);--pg:#fff;}
+[data-theme="light"]{--bg:#e9e9ef;--bar:#fff;--tx:#222;--mu:#666;--br:rgba(0,0,0,.12);}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--tx);font-family:var(--uifont,'Tajawal'),system-ui,sans-serif}
+#bar{position:fixed;top:0;left:0;right:0;height:52px;background:var(--bar);border-bottom:1px solid var(--br);display:flex;align-items:center;gap:.4rem;padding:0 .6rem;z-index:10}
+#bar .title{flex:1;min-width:0;font-weight:700;font-size:.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+button,select{background:transparent;color:var(--tx);border:1px solid var(--br);border-radius:8px;padding:.35rem .55rem;font:inherit;font-size:.8rem;cursor:pointer;white-space:nowrap}
+button:active{opacity:.6}
+#prog{position:fixed;top:52px;left:0;height:3px;background:var(--ac);width:0;z-index:11}
+#wrap{position:absolute;top:60px;bottom:58px;left:0;right:0;overflow:auto;-webkit-overflow-scrolling:touch;padding:.6rem 0}
+.pg{display:flex;flex-direction:column;align-items:center;margin:0 auto 12px;position:relative}
+.pg canvas,.pg img{display:block;background:var(--pg);box-shadow:0 2px 10px rgba(0,0,0,.35);max-width:100%;height:auto}
+.num{font-size:.7rem;color:var(--mu);margin-top:4px}
+#foot{position:fixed;bottom:0;left:0;right:0;height:58px;background:var(--bar);border-top:1px solid var(--br);display:flex;align-items:center;justify-content:center;gap:.5rem;padding:0 .5rem;z-index:10}
+#msg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:1rem;color:var(--mu);text-align:center;padding:1rem}
+.panel{position:fixed;top:60px;left:.6rem;right:.6rem;background:var(--bar);border:1px solid var(--br);border-radius:12px;padding:.8rem;z-index:20;display:none;gap:.5rem;flex-direction:column}
+.panel.open{display:flex}
+.panel label{font-size:.8rem;color:var(--mu)}
+</style>
+</head>
+<body>
+
+<div id="bar">
+  <button id="btn-back" title="رجوع">✕</button>
+  <div class="title" id="ttl">…</div>
+  <button id="btn-set" title="الإعدادات">⚙️</button>
+</div>
+<div id="prog"></div>
+<div id="wrap"><div id="msg">⏳</div><div id="pages"></div></div>
+<div id="foot">
+  <button id="btn-zin">＋</button>
+  <button id="btn-zout">－</button>
+  <button id="btn-fit">↔</button>
+  <span id="pinfo" style="font-size:.8rem;color:var(--mu);min-width:70px;text-align:center">0 / 0</span>
+  <button id="btn-top">⇧</button>
+</div>
+
+<div class="panel" id="panel">
+  <label id="l-lang">اللغة</label>
+  <select id="sel-lang">
+    <option value="ar">العربية</option>
+    <option value="fr">Français</option>
+    <option value="en">English</option>
+  </select>
+  <label id="l-theme">المظهر</label>
+  <select id="sel-theme">
+    <option value="dark">داكن</option>
+    <option value="light">فاتح</option>
+  </select>
+  <label id="l-font">خط الواجهة</label>
+  <select id="sel-font">
+    <option value="Tajawal">Tajawal</option>
+    <option value="Cairo">Cairo</option>
+    <option value="Noto Naskh Arabic">Noto Naskh</option>
+    <option value="sans-serif">النظام</option>
+  </select>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+(function(){
+  // ── الترجمات ──
+  var T = {
+    ar:{loading:'جاري التحميل…',err:'تعذّر فتح الملف',back:'رجوع',set:'الإعدادات',lang:'اللغة',theme:'المظهر',font:'خط الواجهة',zin:'تكبير',zout:'تصغير',fit:'ملاءمة العرض',top:'البداية',of:'من',dark:'داكن',light:'فاتح',page:'صفحة'},
+    fr:{loading:'Chargement…',err:'Impossible d’ouvrir le fichier',back:'Retour',set:'Paramètres',lang:'Langue',theme:'Thème',font:'Police',zin:'Zoom +',zout:'Zoom −',fit:'Adapter',top:'Début',of:'sur',dark:'Sombre',light:'Clair',page:'Page'},
+    en:{loading:'Loading…',err:'Could not open the file',back:'Back',set:'Settings',lang:'Language',theme:'Theme',font:'Font',zin:'Zoom in',zout:'Zoom out',fit:'Fit width',top:'Top',of:'of',dark:'Dark',light:'Light',page:'Page'}
+  };
+
+  var q = new URLSearchParams(location.search);
+  var src = q.get('url') || '';
+  var title = q.get('title') || 'PDF';
+  var key = 'rd_' + btoa(unescape(encodeURIComponent(src))).slice(0,40);
+
+  var st = JSON.parse(localStorage.getItem('rd_settings')||'{}');
+  var lang = st.lang || 'ar', theme = st.theme || 'dark', uifont = st.font || 'Tajawal';
+  var scale = 1, fitMode = true, doc = null, rendered = {}, total = 0;
+
+  var $ = function(id){ return document.getElementById(id); };
+
+  function applyLang(){
+    var t = T[lang];
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang==='ar' ? 'rtl' : 'ltr';
+    $('btn-back').title = t.back; $('btn-set').title = t.set;
+    $('btn-zin').title = t.zin; $('btn-zout').title = t.zout; $('btn-fit').title = t.fit; $('btn-top').title = t.top;
+    $('l-lang').textContent = t.lang; $('l-theme').textContent = t.theme; $('l-font').textContent = t.font;
+    $('sel-theme').options[0].text = t.dark; $('sel-theme').options[1].text = t.light;
+    $('msg').textContent = t.loading;
+    document.documentElement.setAttribute('data-theme', theme);
+    document.documentElement.style.setProperty('--uifont', "'" + uifont + "'");
+    $('sel-lang').value = lang; $('sel-theme').value = theme; $('sel-font').value = uifont;
+  }
+  function save(){ localStorage.setItem('rd_settings', JSON.stringify({lang:lang,theme:theme,font:uifont})); }
+
+  $('sel-lang').onchange = function(){ lang = this.value; save(); applyLang(); };
+  $('sel-theme').onchange = function(){ theme = this.value; save(); applyLang(); };
+  $('sel-font').onchange = function(){ uifont = this.value; save(); applyLang(); };
+  $('btn-set').onclick = function(){ $('panel').classList.toggle('open'); };
+  $('btn-back').onclick = function(){ if(history.length>1) history.back(); else window.close(); };
+  $('btn-zin').onclick = function(){ fitMode=false; scale=Math.min(scale+0.2,3); rerender(); };
+  $('btn-zout').onclick = function(){ fitMode=false; scale=Math.max(scale-0.2,0.4); rerender(); };
+  $('btn-fit').onclick = function(){ fitMode=true; rerender(); };
+  $('btn-top').onclick = function(){ $('wrap').scrollTo({top:0,behavior:'smooth'}); };
+
+  // ── الحفظ والاستئناف ──
+  var saveT = null;
+  $('wrap').addEventListener('scroll', function(){
+    var ws=$('wrap'), max=ws.scrollHeight-ws.clientHeight;
+    var p = max>0 ? ws.scrollTop/max : 0;
+    $('prog').style.width = (p*100)+'%';
+    var cur = currentPage();
+    $('pinfo').textContent = cur + ' / ' + total;
+    clearTimeout(saveT);
+    saveT = setTimeout(function(){ localStorage.setItem(key, String(ws.scrollTop)); }, 400);
+  }, {passive:true});
+
+  function currentPage(){
+    var ws=$('wrap'), nodes=document.querySelectorAll('.pg'), best=1;
+    for(var i=0;i<nodes.length;i++){
+      if(nodes[i].offsetTop - ws.scrollTop <= ws.clientHeight*0.4) best = i+1; else break;
+    }
+    return best;
+  }
+
+  // ── العرض: كل صفحة كصورة عالية الدقة (يتجنب مشاكل الخطوط العربية في الكانفاس) ──
+  function pageWidth(){ return Math.min($('wrap').clientWidth - 16, 900); }
+
+  async function renderPage(n, wrap){
+    var p = await doc.getPage(n);
+    var base = p.getViewport({scale:1});
+    var w = fitMode ? pageWidth() : base.width * scale;
+    var s = w / base.width;
+    var dpr = Math.min(window.devicePixelRatio||1, 2);
+    var vp = p.getViewport({scale: s * dpr});
+    var c = document.createElement('canvas');
+    c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+    c.style.width = Math.floor(w) + 'px'; c.style.height = Math.floor(w * base.height / base.width) + 'px';
+    await p.render({canvasContext: c.getContext('2d'), viewport: vp, intent:'display'}).promise;
+    wrap.innerHTML = ''; wrap.appendChild(c);
+    var num = document.createElement('div'); num.className='num'; num.textContent = n + ' / ' + total;
+    wrap.appendChild(num);
+    wrap.dataset.done = '1';
+  }
+
+  function buildPlaceholders(){
+    var box = $('pages'); box.innerHTML = '';
+    rendered = {};
+    for(var i=1;i<=total;i++){
+      var d = document.createElement('div');
+      d.className = 'pg'; d.dataset.n = i;
+      d.style.width = fitMode ? pageWidth()+'px' : '';
+      d.style.minHeight = '300px';
+      box.appendChild(d);
+    }
+  }
+
+  // تحميل الصفحات القريبة من الشاشة فقط
+  var io = null;
+  function observe(){
+    if(io) io.disconnect();
+    io = new IntersectionObserver(function(entries){
+      entries.forEach(function(en){
+        if(en.isIntersecting && !en.target.dataset.done && !en.target.dataset.busy){
+          en.target.dataset.busy='1';
+          renderPage(parseInt(en.target.dataset.n), en.target).then(function(){ en.target.dataset.busy=''; });
+        }
+      });
+    }, {root:$('wrap'), rootMargin:'400px 0px'});
+    document.querySelectorAll('.pg').forEach(function(el){ io.observe(el); });
+  }
+
+  function rerender(){
+    if(!doc) return;
+    var ws=$('wrap'), keep = currentPage();
+    buildPlaceholders(); observe();
+    var target = document.querySelector('.pg[data-n="'+keep+'"]');
+    if(target) ws.scrollTop = target.offsetTop;
+  }
+
+  window.addEventListener('resize', function(){ if(fitMode && doc) rerender(); });
+
+  // ── فتح الملف ──
+  async function open(){
+    applyLang();
+    $('ttl').textContent = title;
+    if(!src){ $('msg').textContent = T[lang].err; return; }
+    try{
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      var task = pdfjsLib.getDocument({
+        url: src,
+        cMapUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/cmaps/',
+        cMapPacked: true,
+        standardFontDataUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/standard_fonts/',
+        useSystemFonts: true
+      });
+      doc = await task.promise;
+      total = doc.numPages;
+      $('msg').style.display = 'none';
+      buildPlaceholders(); observe();
+      var saved = parseInt(localStorage.getItem(key)||'0',10);
+      if(saved) $('wrap').scrollTop = saved;
+      $('pinfo').textContent = '1 / ' + total;
+    }catch(e){
+      console.error(e);
+      $('msg').style.display='flex';
+      $('msg').textContent = T[lang].err;
+    }
+  }
+  open();
+})();
+</script>
+</body>
+</html>
