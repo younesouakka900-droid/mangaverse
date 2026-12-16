@@ -747,6 +747,7 @@ window.loadHeroSlider=async()=>{
 };
 
 let _sliderIdx=0, _sliderTimer=null, _sliderLen=0;
+window._sliderIdx=0;
 function startSlider(len){
   _sliderLen=len; clearInterval(_sliderTimer);
   if(len>1) _sliderTimer=setInterval(()=>window.goSlide(_sliderIdx+1),5000);
@@ -756,7 +757,7 @@ window.goSlide=idx=>{
   if(!slides.length) return;
   if(idx<0) idx=slides.length-1;
   if(idx>=slides.length) idx=0;
-  _sliderIdx=idx;
+  _sliderIdx=idx; window._sliderIdx=idx;
   slides.forEach((s,i)=>s.classList.toggle('active',i===idx));
   document.querySelectorAll('.sdot').forEach((d,i)=>d.classList.toggle('active',i===idx));
 };
@@ -2077,13 +2078,27 @@ window.saveEditChapter = async () => {
   if(!id || !CU) return;
   const title = V("ech-title").trim();
   const order = parseInt(G("ech-order").value) || 1;
+  const pagesFiles = G("ech-pages")?.files || [];
+  const pdfFile = G("ech-pdf")?.files?.[0];
   if(!title) return toast("⚠️ أدخل عنوان الفصل","w");
+  setBL("btn-save-chapter", true);
   try{
-    await updateDoc(doc(db,"chapters",id), { title: sanitize(title), order });
+    const upd = { title: sanitize(title), order };
+    if(pagesFiles.length){
+      toast(`⏳ جاري رفع ${pagesFiles.length} صفحة...`);
+      const pages = [];
+      for(let i=0;i<pagesFiles.length;i++){ pages.push(await cloudinaryUpload(pagesFiles[i])); }
+      upd.pages = pages; upd.pagesCount = pages.length; upd.fileUrl = "";
+    } else if(pdfFile){
+      toast("⏳ جاري رفع PDF...");
+      upd.fileUrl = await githubUploadPDF(pdfFile); upd.pages = []; upd.pagesCount = 0;
+    }
+    await updateDoc(doc(db,"chapters",id), upd);
     closeModal("m-edit-chapter");
     toast("✅ تم حفظ التعديل");
     if(window._editChapterWorkId) window.openChapters(window._editChapterWorkId);
   }catch(e){ toast("❌ تعذّر الحفظ: " + (e.message||""), "e"); }
+  setBL("btn-save-chapter", false);
 };
 
 window.deleteEditChapter = async () => {
@@ -2123,7 +2138,7 @@ window.doAddChapter = async () => {
       pagesCount = pages.length;
     } else if(pdfFile){
       toast("⏳ جاري رفع PDF...");
-      fileUrl = await cloudinaryUpload(pdfFile);
+      fileUrl = await githubUploadPDF(pdfFile);
       pagesCount = 0;
     }
 
@@ -6123,7 +6138,14 @@ if("serviceWorker" in navigator){
     <div class="fg"><label>رقم الفصل (ترتيب)</label>
       <input class="mi" id="ech-order" type="number" min="1" value="1">
     </div>
-    <button class="msub" onclick="saveEditChapter()">💾 حفظ التعديل</button>
+    <div class="fg"><label>📸 استبدال صور الصفحات (اختياري)</label>
+      <input class="mi" id="ech-pages" type="file" accept="image/*" multiple>
+    </div>
+    <div class="fg"><label>📄 استبدال ملف PDF (اختياري)</label>
+      <input class="mi" id="ech-pdf" type="file" accept="application/pdf">
+    </div>
+    <div style="font-size:.74rem;color:var(--mu);margin:.2rem 0 .6rem">إن لم تختر ملفاً جديداً يبقى الملف الحالي كما هو.</div>
+    <button class="msub" id="btn-save-chapter" onclick="saveEditChapter()">💾 حفظ التعديل</button>
     <button onclick="deleteEditChapter()" style="margin-top:.6rem;width:100%;background:transparent;border:1px solid rgba(232,25,44,.4);color:var(--red);border-radius:10px;padding:.6rem;cursor:pointer;font-family:'Tajawal';font-weight:700">🗑️ حذف الفصل</button>
   </div>
 </div>
@@ -6936,8 +6958,8 @@ if("serviceWorker" in navigator){
   <div class="hero-slider-wrap">
     <div id="hero-slider"></div>
     <div class="slider-controls" id="slider-dots"></div>
-    <button class="slider-arr prev" onclick="window.goSlide(_sliderIdx-1)">&#8249;</button>
-    <button class="slider-arr next" onclick="window.goSlide(_sliderIdx+1)">&#8250;</button>
+    <button class="slider-arr prev" onclick="window.goSlide((window._sliderIdx||0)-1)">&#8249;</button>
+    <button class="slider-arr next" onclick="window.goSlide((window._sliderIdx||0)+1)">&#8250;</button>
   </div>
 
   <!-- واصل القراءة -->
