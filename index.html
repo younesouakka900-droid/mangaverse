@@ -2030,14 +2030,26 @@ window.openChapterReader = async (workId, idx) => {
 
 // فتح modal إضافة فصل
 window.openAddChapter = (workId) => {
-  if(!CU) return;
-  window._addChapterWorkId = workId;
-  G("ch-title").value = "";
-  G("ch-pages").value = "";
-  G("ch-pdf").value = "";
-  G("ch-pages-count").textContent = "";
-  G("ch-order").value = (window._currentChapters.length + 1) || 1;
-  openModal("m-add-chapter");
+  try{
+    if(!CU){ toast("⚠️ سجّل الدخول أولاً","w"); return; }
+    const wid = workId || window._wid || window._addChapterWorkId;
+    if(!wid){ toast("⚠️ تعذّر تحديد العمل، أعد فتحه","w"); return; }
+    window._addChapterWorkId = wid;
+    const m = G("m-add-chapter");
+    if(!m){ toast("⚠️ نافذة الفصل غير موجودة","w"); return; }
+    // نقل النافذة إلى نهاية الصفحة كي لا تُخفيها النافذة الأم
+    if(m.parentElement !== document.body) document.body.appendChild(m);
+    m.style.zIndex = "10050";
+    closeModal("m-work");
+    G("ch-title").value = "";
+    G("ch-pages").value = "";
+    G("ch-pdf").value = "";
+    G("ch-pages-count").textContent = "";
+    G("ch-order").value = ((window._currentChapters||[]).length + 1) || 1;
+    openModal("m-add-chapter");
+  }catch(e){
+    toast("⚠️ خطأ: " + (e && e.message ? e.message : "غير معروف"), "w");
+  }
 };
 
 // نشر فصل جديد
@@ -2075,6 +2087,7 @@ window.doAddChapter = async () => {
     });
 
     closeModal("m-add-chapter");
+    setTimeout(()=>{ if(workId && typeof openWork==="function") openWork(workId); }, 300);
     toast(`✅ تم إضافة الفصل «${title}» بنجاح!`);
     // إرسال إشعار للمتابعين (local notification للمبدع نفسه كتأكيد)
     _sendBrowserNotif(
@@ -6058,7 +6071,7 @@ if("serviceWorker" in navigator){
 <!-- ADD CHAPTER MODAL -->
 <div class="mo" id="m-add-chapter">
   <div class="md" style="max-width:480px">
-    <div class="mh"><h2>📚 إضافة فصل جديد</h2><button class="mclose" onclick="closeModal('m-add-chapter')">✕</button></div>
+    <div class="mh"><h2>📚 إضافة فصل جديد</h2><button class="mclose" onclick="closeModal('m-add-chapter');setTimeout(()=>{if(window._addChapterWorkId&&typeof openWork==='function')openWork(window._addChapterWorkId)},300)">✕</button></div>
     <div class="fg"><label>عنوان الفصل *</label>
       <input class="mi" id="ch-title" type="text" placeholder="مثال: الفصل الأول — البداية">
     </div>
