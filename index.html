@@ -1998,6 +1998,7 @@ window.openChapters = async (workId) => {
             ${ch.createdAt?.toDate?` • ${_timeAgo(ch.createdAt.toDate())}`:""}
           </div>
         </div>
+        ${(CU && (ch.authorId===CU.uid || isAdmin())) ? `<button onclick="event.stopPropagation();openEditChapter(${i})" title="تعديل الفصل" style="background:rgba(245,166,35,.12);border:1px solid rgba(245,166,35,.4);color:var(--gold);border-radius:8px;padding:.25rem .5rem;cursor:pointer;font-size:.8rem;margin-left:.4rem">✏️</button>` : ""}
         <div class="chapter-arrow">${i===lastRead?'📌':'›'}</div>
       </div>`).join("");
 
@@ -2052,6 +2053,49 @@ window.openAddChapter = (workId) => {
   }catch(e){
     toast("⚠️ خطأ: " + (e && e.message ? e.message : "غير معروف"), "w");
   }
+};
+
+// تعديل فصل: العنوان والترتيب، أو حذفه
+window.openEditChapter = (idx) => {
+  try{
+    const ch = (window._currentChapters||[])[idx];
+    if(!ch){ toast("⚠️ تعذّر العثور على الفصل","w"); return; }
+    window._editChapterId = ch.id;
+    window._editChapterWorkId = ch.workId || window._addChapterWorkId || window._wid;
+    const m = G("m-edit-chapter");
+    if(!m){ toast("⚠️ نافذة التعديل غير موجودة","w"); return; }
+    if(m.parentElement !== document.body) document.body.appendChild(m);
+    m.style.zIndex = "10050";
+    G("ech-title").value = ch.title || "";
+    G("ech-order").value = ch.order || 1;
+    openModal("m-edit-chapter");
+  }catch(e){ toast("⚠️ خطأ: " + (e.message||""), "w"); }
+};
+
+window.saveEditChapter = async () => {
+  const id = window._editChapterId;
+  if(!id || !CU) return;
+  const title = V("ech-title").trim();
+  const order = parseInt(G("ech-order").value) || 1;
+  if(!title) return toast("⚠️ أدخل عنوان الفصل","w");
+  try{
+    await updateDoc(doc(db,"chapters",id), { title: sanitize(title), order });
+    closeModal("m-edit-chapter");
+    toast("✅ تم حفظ التعديل");
+    if(window._editChapterWorkId) window.openChapters(window._editChapterWorkId);
+  }catch(e){ toast("❌ تعذّر الحفظ: " + (e.message||""), "e"); }
+};
+
+window.deleteEditChapter = async () => {
+  const id = window._editChapterId;
+  if(!id || !CU) return;
+  if(!confirm("هل تريد حذف هذا الفصل نهائياً؟")) return;
+  try{
+    await deleteDoc(doc(db,"chapters",id));
+    closeModal("m-edit-chapter");
+    toast("🗑️ تم حذف الفصل");
+    if(window._editChapterWorkId) window.openChapters(window._editChapterWorkId);
+  }catch(e){ toast("❌ تعذّر الحذف: " + (e.message||""), "e"); }
 };
 
 // نشر فصل جديد
@@ -5800,7 +5844,6 @@ if("serviceWorker" in navigator){
       <span class="mv-sp-label">ملاءمة الصفحة</span>
       <div class="mv-sp-row">
         <span class="mv-sp-chip active" onclick="mvSetFitMode(this,'width')">عرض الشاشة</span>
-        <span class="mv-sp-chip"        onclick="mvSetFitMode(this,'page')">الصفحة كاملة</span>
       </div>
     </div>
   </div>
@@ -6067,6 +6110,21 @@ if("serviceWorker" in navigator){
         ← العودة لتفاصيل العمل
       </button>
     </div>
+  </div>
+</div>
+
+<!-- EDIT CHAPTER MODAL -->
+<div class="mo" id="m-edit-chapter">
+  <div class="md" style="max-width:480px">
+    <div class="mh"><h2>✏️ تعديل الفصل</h2><button class="mclose" onclick="closeModal('m-edit-chapter')">✕</button></div>
+    <div class="fg"><label>عنوان الفصل *</label>
+      <input class="mi" id="ech-title" type="text">
+    </div>
+    <div class="fg"><label>رقم الفصل (ترتيب)</label>
+      <input class="mi" id="ech-order" type="number" min="1" value="1">
+    </div>
+    <button class="msub" onclick="saveEditChapter()">💾 حفظ التعديل</button>
+    <button onclick="deleteEditChapter()" style="margin-top:.6rem;width:100%;background:transparent;border:1px solid rgba(232,25,44,.4);color:var(--red);border-radius:10px;padding:.6rem;cursor:pointer;font-family:'Tajawal';font-weight:700">🗑️ حذف الفصل</button>
   </div>
 </div>
 
