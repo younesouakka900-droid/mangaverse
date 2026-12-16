@@ -1486,7 +1486,15 @@ window.pdfNextPage = async () => { if(_pdfPage < _pdfTotal){ _pdfPage++; await _
 window._pdfMode = "paged"; // paged أو scroll
 
 window.togglePdfMode = async function(){
-  // تعطيل وضع الصفحة الذي يشوّه العربية: يبقى العرض العمودي دائماً
+  // الزر يعيد القارئ دائماً إلى العرض العمودي (الصفحات متراصّة) ولا يدخل وضع الصفحة
+  try{
+    if(window.MV && MV.pdfDoc && typeof _mvRenderAllPDFPages==="function"){
+      const c=G('mv-pdf-container');
+      if(c){ c.style.display='flex'; c.style.flexDirection='column'; c.style.alignItems='center'; }
+      await _mvRenderAllPDFPages();
+      toast("📜 العرض العمودي");
+    }
+  }catch(e){ console.warn('vertical view:', e); }
   return;
   window._pdfMode = window._pdfMode === "paged" ? "scroll" : "paged";
   const btn = document.getElementById("pdf-mode-btn");
