@@ -1194,356 +1194,6 @@ window.doEditWork=async()=>{
   }catch(e){ toast("❌ فشل التعديل: "+e.message,"e"); }
   setBL("btn-ew",false);
 };
-// ─── READER مع حفظ التقدم ───
-let _readerSaveTimer = null;
-let _readerWork = null;
-
-// ─── متغيرات القارئ المحسّن ───
-let _readerMode = 'scroll'; // scroll | paged
-let _readerCurrentPage = 0;
-let _readerTotalPages = 0;
-let _swipeStartX = 0, _swipeStartY = 0;
-
-window.toggleReaderMode = function(){
-  _readerMode = _readerMode === 'scroll' ? 'paged' : 'scroll';
-  const btn = document.getElementById('reader-mode-btn');
-  const cnt = document.getElementById('reader-content');
-  const nav = document.getElementById('reader-paged-nav');
-  if(_readerMode === 'paged'){
-    cnt.classList.add('paged-mode');
-    if(nav) nav.style.display = 'flex';
-    if(btn) btn.textContent = '📄 عمودي';
-    _readerCurrentPage = 0;
-    _renderReaderPage();
-  } else {
-    cnt.classList.remove('paged-mode');
-    if(nav) nav.style.display = 'none';
-    if(btn) btn.textContent = '📜 عمودي';
-    // أظهر كل الصور
-    cnt.querySelectorAll('.reader-img').forEach(img => img.style.display = 'block');
-  }
-};
-
-window.readerNextPage = function(){
-  if(_readerCurrentPage < _readerTotalPages - 1){
-    _readerCurrentPage++;
-    _renderReaderPage();
-  }
-};
-window.readerPrevPage = function(){
-  if(_readerCurrentPage > 0){
-    _readerCurrentPage--;
-    _renderReaderPage();
-  }
-};
-function _renderReaderPage(){
-  const cnt = document.getElementById('reader-content');
-  const imgs = cnt.querySelectorAll('.reader-img');
-  imgs.forEach((img, i) => {
-    img.style.display = i === _readerCurrentPage ? 'block' : 'none';
-    img.classList.toggle('active-page', i === _readerCurrentPage);
-  });
-  const lbl = document.getElementById('reader-page-lbl');
-  if(lbl) lbl.textContent = `${_readerCurrentPage + 1} / ${_readerTotalPages}`;
-  const prev = document.getElementById('reader-prev-btn');
-  const next = document.getElementById('reader-next-btn');
-  if(prev) prev.disabled = _readerCurrentPage === 0;
-  if(next) next.disabled = _readerCurrentPage === _readerTotalPages - 1;
-  const pct = _readerTotalPages > 1 ? Math.round((_readerCurrentPage / (_readerTotalPages - 1)) * 100) : 100;
-  const bar = document.getElementById('reader-progress-bar');
-  if(bar) bar.style.width = pct + '%';
-  const pl = document.getElementById('reader-progress-lbl');
-  if(pl) pl.textContent = `${_readerCurrentPage + 1} / ${_readerTotalPages}`;
-}
-
-// ─── Swipe للمانجا ───
-(function(){
-  let sx=0,sy=0,dragging=false;
-  document.addEventListener('touchstart', e => {
-    if(!e.target.closest('#reader-page')) return;
-    sx = e.touches[0].clientX;
-    sy = e.touches[0].clientY;
-    dragging = true;
-  }, {passive:true});
-  document.addEventListener('touchend', e => {
-    if(!dragging || !e.target.closest('#reader-page')) return;
-    dragging = false;
-    if(_readerMode !== 'paged') return;
-    const dx = e.changedTouches[0].clientX - sx;
-    const dy = e.changedTouches[0].clientY - sy;
-    if(Math.abs(dx) < Math.abs(dy) * 0.8 || Math.abs(dx) < 40) return; // سحب عمودي أو قصير جداً
-    if(dx < 0) window.readerNextPage();
-    else window.readerPrevPage();
-  }, {passive:true});
-  // كيبورد
-  document.addEventListener('keydown', e => {
-    const rp = document.getElementById('reader-page');
-    if(!rp || rp.style.display === 'none') return;
-    if(_readerMode !== 'paged') return;
-    if(e.key === 'ArrowRight' || e.key === 'ArrowDown') window.readerNextPage();
-    if(e.key === 'ArrowLeft'  || e.key === 'ArrowUp')   window.readerPrevPage();
-  });
-})();
-
-window.openReader=async w=>{
-  const rd=G("reader-page");
-  const cnt=G("reader-content");
-  const title=G("reader-title");
-  _readerWork = w;
-  title.textContent=w.title;
-  cnt.innerHTML="";
-
-  _readerMode = 'scroll';
-  _readerCurrentPage = 0;
-  _readerTotalPages = w.pages.length;
-  const modeBtn = document.getElementById('reader-mode-btn');
-  if(modeBtn) modeBtn.textContent = '📜 عمودي';
-  const pagedNav = document.getElementById('reader-paged-nav');
-  if(pagedNav) pagedNav.style.display = 'none';
-  cnt.classList.remove('paged-mode');
-
-  w.pages.forEach((url,i)=>{
-    const img=document.createElement("img");
-    img.loading= i < 3 ? "eager" : "lazy";
-    img.src=url;
-    img.className="reader-img";
-    img.alt=`صفحة ${i+1}`;
-    img.draggable=false;
-    img.oncontextmenu=e=>e.preventDefault();
-    cnt.appendChild(img);
-  });
-
-  // hint للسحب (يظهر مرة واحدة فقط)
-  try{
-    if(!localStorage.getItem('_swipeHintShown') && w.pages.length > 1){
-      setTimeout(()=>{
-        const h = document.createElement('div');
-        h.className = 'swipe-hint';
-        h.textContent = '← اسحب لتصفح الصفحات في وضع الصفحة ←';
-        document.getElementById('reader-page').appendChild(h);
-        setTimeout(()=>h.remove(), 2200);
-        localStorage.setItem('_swipeHintShown','1');
-      }, 1200);
-    }
-  }catch(e){}
-
-  // ── شريط التقدم ──
-  const progressBar = G("reader-progress-bar");
-  const progressLbl = G("reader-progress-lbl");
-  const resumeBtn   = G("reader-resume-btn");
-
-  // ── تحديث شريط التقدم أثناء التمرير ──
-  cnt.onscroll = () => {
-    const scrolled = cnt.scrollTop;
-    const total    = cnt.scrollHeight - cnt.clientHeight;
-    const pct      = total > 0 ? Math.round((scrolled / total) * 100) : 0;
-    if(progressBar) progressBar.style.width = pct + "%";
-    const pageEst  = Math.round((pct / 100) * w.pages.length) + 1;
-    const cur      = Math.min(pageEst, w.pages.length);
-    if(progressLbl) progressLbl.textContent = `${cur} / ${w.pages.length}`;
-  };
-
-  rd.style.display="flex";
-  document.body.style.overflow="hidden";
-
-  // ── استئناف آخر موضع محفوظ ──
-  let savedPos = 0;
-  if(CU){
-    try{
-      const snap = await getDoc(doc(db,"readProgress",CU.uid+"_"+w.id));
-      if(snap.exists()){
-        savedPos = snap.data().scrollPct || 0;
-      }
-    }catch(e){}
-  } else {
-    // زوار: استخدم localStorage
-    try{ savedPos = parseFloat(localStorage.getItem("rp_"+w.id)||"0"); }catch(e){}
-  }
-
-  if(savedPos > 2){
-    if(resumeBtn){
-      resumeBtn.style.display = "flex";
-      resumeBtn.onclick = () => {
-        const total = cnt.scrollHeight - cnt.clientHeight;
-        cnt.scrollTo({ top: (savedPos/100)*total, behavior:"smooth" });
-        resumeBtn.style.display = "none";
-      };
-    }
-  } else {
-    if(resumeBtn) resumeBtn.style.display = "none";
-  }
-
-  // ── حفظ التقدم كل 4 ثوانٍ ──
-  if(_readerSaveTimer) clearInterval(_readerSaveTimer);
-  _readerSaveTimer = setInterval(()=> _saveReaderProgress(w, cnt), 4000);
-};
-
-async function _saveReaderProgress(w, cnt){
-  const total = cnt.scrollHeight - cnt.clientHeight;
-  if(total <= 0) return;
-  const pct = Math.round((cnt.scrollTop / total) * 100);
-  if(CU){
-    try{
-      await setDoc(doc(db,"readProgress",CU.uid+"_"+w.id),{
-        uid: CU.uid, workId: w.id, workTitle: w.title,
-        coverUrl: w.coverUrl||"", workType: w.type||"",
-        scrollPct: pct, updatedAt: serverTimestamp()
-      });
-    }catch(e){}
-  } else {
-    try{ localStorage.setItem("rp_"+w.id, pct); }catch(e){}
-  }
-}
-
-window.closeReader=async ()=>{
-  // ── حفظ نهائي عند الإغلاق ──
-  const cnt = G("reader-content");
-  if(_readerWork && cnt) await _saveReaderProgress(_readerWork, cnt);
-  if(_readerSaveTimer){ clearInterval(_readerSaveTimer); _readerSaveTimer=null; }
-  _readerWork = null;
-  G("reader-page").style.display="none";
-  G("reader-progress-bar").style.width="0%";
-  G("reader-progress-lbl").textContent="";
-  const resumeBtn = G("reader-resume-btn");
-  if(resumeBtn) resumeBtn.style.display="none";
-  document.body.style.overflow="";
-};
-
-// ─── PDF VIEWER ───
-// ─── قارئ PDF مدمج بـ PDF.js ───
-let _pdfDoc = null, _pdfPage = 1, _pdfTotal = 0, _pdfSrc = "";
-let _pdfRendering = false;
-
-window.openPdfViewer = async (src, title, w) => {
-  _pdfSrc = src;
-  G("pdf-viewer-title").textContent = title || "";
-  G("pdf-viewer-page").style.display = "flex";
-  document.body.style.overflow = "hidden";
-  G("pdf-download-btn").onclick = () => window.open(src, "_blank");
-  const wrap = G("pdf-canvas-wrap");
-  wrap.innerHTML = '<div style="text-align:center;padding:3rem;color:rgba(255,255,255,.5)"><span class="spin" style="font-size:2rem">⏳</span><div style="margin-top:1rem">جاري تحميل PDF...</div></div>';
-  if(!window.pdfjsLib){
-    await new Promise((res,rej)=>{const s=document.createElement("script");s.src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";s.onload=res;s.onerror=rej;document.head.appendChild(s);});
-    window.pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
-  }
-  async function _loadPdfData(url){
-    if(url.startsWith("data:")||url.startsWith("blob:")) return url;
-    try{const r=await fetch(url,{method:"GET",mode:"cors"});if(!r.ok)throw new Error();return new Uint8Array(await r.arrayBuffer());}
-    catch(e){return url;}
-  }
-  try{
-    const pdfData=await _loadPdfData(src);
-    const loadingTask=window.pdfjsLib.getDocument({
-      data:pdfData instanceof Uint8Array?pdfData:undefined,
-      url:pdfData instanceof Uint8Array?undefined:pdfData,
-      cMapUrl:"https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/cmaps/",
-      cMapPacked:true,
-      standardFontDataUrl:"https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/standard_fonts/",
-    });
-    _pdfDoc=await loadingTask.promise;
-    _pdfTotal=_pdfDoc.numPages;_pdfPage=1;
-    _updatePdfNav();await _renderPdfPage(_pdfPage);
-  }catch(e){
-    wrap.innerHTML=`<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:50vh;gap:1.2rem;padding:2rem;text-align:center"><div style="font-size:3.5rem">📄</div><div style="font-weight:800;font-size:1.05rem;color:rgba(255,255,255,.85)">${sanitize(title||"الملف")}</div><div style="font-size:.82rem;color:rgba(255,255,255,.4);max-width:280px;line-height:1.6">يمكن قراءة هذا الملف عبر تطبيق PDF على هاتفك</div><a href="${_cleanUrl(src)}" target="_blank" rel="noopener" style="background:var(--red);color:#fff;padding:.9rem 2.2rem;border-radius:14px;font-family:'Tajawal';font-weight:800;font-size:1rem;text-decoration:none">📥 افتح PDF مباشرة</a></div>`;
-  }
-};
-
-async function _renderPdfPage(num) {
-  if(_pdfRendering) return;
-  _pdfRendering = true;
-  const wrap = G("pdf-canvas-wrap");
-  wrap.innerHTML = '<div style="text-align:center;padding:2rem;color:rgba(255,255,255,.4)"><span class="spin">⏳</span></div>';
-  try {
-    const page=await _pdfDoc.getPage(num);
-    const vw=Math.min(window.innerWidth,900);
-    const dpr=window.devicePixelRatio||1;
-    const baseScale=vw/page.getViewport({scale:1}).width;
-    const viewport=page.getViewport({scale:baseScale*dpr});
-    const canvas=document.createElement("canvas");
-    canvas.width=viewport.width; canvas.height=viewport.height;
-    canvas.style.width=(viewport.width/dpr)+"px"; canvas.style.height=(viewport.height/dpr)+"px";
-    canvas.style.maxWidth="100%"; canvas.style.display="block"; canvas.style.margin="0 auto";
-    canvas.style.borderRadius="8px"; canvas.style.boxShadow="0 4px 30px rgba(0,0,0,.5)";
-    wrap.innerHTML=""; wrap.appendChild(canvas);
-    await page.render({canvasContext:canvas.getContext("2d"),viewport}).promise;
-  } catch(e){ wrap.innerHTML='<div style="color:var(--red);text-align:center;padding:2rem">❌ خطأ في عرض الصفحة</div>'; }
-  _pdfRendering=false; _updatePdfNav();
-}
-
-function _updatePdfNav() {
-  const lbl = G("pdf-page-lbl");
-  if(lbl) lbl.textContent = `${_pdfPage} / ${_pdfTotal}`;
-  const prev = G("pdf-prev-btn"), next = G("pdf-next-btn");
-  if(prev) prev.disabled = _pdfPage <= 1;
-  if(next) next.disabled = _pdfPage >= _pdfTotal;
-}
-
-window.pdfPrevPage = async () => { if(_pdfPage > 1){ _pdfPage--; await _renderPdfPage(_pdfPage); } };
-window.pdfNextPage = async () => { if(_pdfPage < _pdfTotal){ _pdfPage++; await _renderPdfPage(_pdfPage); } };
-
-
-// ── وضع القراءة العمودي للـ PDF ──
-window._pdfMode = "paged"; // paged أو scroll
-
-window.togglePdfMode = async function(){
-  // الزر يعيد القارئ دائماً إلى العرض العمودي (الصفحات متراصّة) ولا يدخل وضع الصفحة
-  try{
-    if(window.MV && MV.pdfDoc && typeof _mvRenderAllPDFPages==="function"){
-      const c=G('mv-pdf-container');
-      if(c){ c.style.display='flex'; c.style.flexDirection='column'; c.style.alignItems='center'; }
-      await _mvRenderAllPDFPages();
-      toast("📜 العرض العمودي");
-    }
-  }catch(e){ console.warn('vertical view:', e); }
-  return;
-  window._pdfMode = window._pdfMode === "paged" ? "scroll" : "paged";
-  const btn = document.getElementById("pdf-mode-btn");
-  if(btn) btn.textContent = window._pdfMode === "scroll" ? "📄 صفحة" : "📜 عمودي";
-  if(window._pdfMode === "scroll"){
-    await _renderPdfScroll();
-  } else {
-    await _renderPdfPage(_pdfPage);
-  }
-};
-
-async function _renderPdfScroll(){
-  const wrap = G("pdf-canvas-wrap");
-  wrap.innerHTML = '<div style="text-align:center;padding:2rem;color:rgba(255,255,255,.4)"><span class="spin">⏳</span> جاري تحميل كل الصفحات...</div>';
-  wrap.style.cssText = "flex:1;overflow-y:auto;padding:0;display:flex;flex-direction:column;gap:2px;background:#000;";
-  const vw = window.innerWidth;
-  const fragment = document.createDocumentFragment();
-  for(let i = 1; i <= _pdfTotal; i++){
-    try{
-      const page = await _pdfDoc.getPage(i);
-      const viewport = page.getViewport({ scale: vw / page.getViewport({scale:1}).width });
-      const canvas = document.createElement("canvas");
-      canvas.width = viewport.width;
-      canvas.height = viewport.height;
-      canvas.style.cssText = "width:100%;display:block;";
-      await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
-      fragment.appendChild(canvas);
-    }catch(e){}
-  }
-  wrap.innerHTML = "";
-  wrap.appendChild(fragment);
-  // إخفاء أزرار التنقل في وضع التمرير
-  const nav = wrap.nextElementSibling;
-  if(nav) nav.style.display = "none";
-}
-
-window.closePdfViewer = () => {
-  G("pdf-viewer-page").style.display = "none";
-  G("pdf-canvas-wrap").innerHTML = "";
-  G("pdf-canvas-wrap").style.cssText = "flex:1;overflow-y:auto;padding:1rem;";
-  const nav = G("pdf-canvas-wrap")?.nextElementSibling;
-  if(nav) nav.style.display = "flex";
-  window._pdfMode = "paged";
-  const btn = document.getElementById("pdf-mode-btn");
-  if(btn) btn.textContent = "📜 عمودي";
-  _pdfDoc = null; _pdfPage = 1; _pdfTotal = 0;
-  document.body.style.overflow = "";
-};
-
 // ─── BOOKMARK ───
 window.toggleBookmark=async id=>{
   if(!CU) return openModal("m-auth");
@@ -3605,55 +3255,6 @@ async function awardFirstRegBadge(uid){
   }catch(e){}
 }
 
-// ═══════════════════════════════════════════════════════
-// ═══════════════════════════════════════════════════════
-// ─── قارئ الروايات النصي (تم استبداله بالقارئ الجديد) ──
-// ═══════════════════════════════════════════════════════
-window.openNovelReader = async function(w, chapters=[], chapterIdx=0){
-  if(!w){ if(typeof toast==='function') toast('❌ لا يوجد عمل','e'); return; }
-  var savedPct = 0;
-  if(window.CU && w.id){
-    try{
-      var db=window._fb_db,_doc=window._fb_doc,_getDoc=window._fb_getDoc;
-      if(db&&_doc&&_getDoc){
-        var snap=await _getDoc(_doc(db,'readProgress',window.CU.uid+'_'+w.id));
-        if(snap.exists()) savedPct=snap.data().scrollPct||0;
-      }
-    }catch(e){}
-  } else if(w.id){
-    try{ savedPct=parseFloat(localStorage.getItem('rp_'+w.id)||'0'); }catch(e){}
-  }
-  if(window.MangaReaderOpen){
-    window.MangaReaderOpen({
-      mode:'novel', novelText:(chapters&&chapters.length>0)?(chapters[chapterIdx]?.novelContent||chapters[chapterIdx]?.content||''):(w.novelContent||''),
-      chapters:chapters||[], chapterIdx:chapterIdx||0,
-      title:(chapters&&chapters.length>0&&chapters[chapterIdx]?.title)?(w.title+' — '+chapters[chapterIdx].title):(w.title||'رواية'),
-      workId:w.id, savedPct:savedPct,
-      onClose:function(){},
-      onProgress:function(pct){ _mvSaveReadProgress(w,pct); }
-    });
-  } else if(typeof toast==='function') toast('❌ القارئ الجديد غير محمّل بعد','e');
-};
-function _mvSaveReadProgress(w,pct){
-  if(!w||!w.id) return;
-  if(window.CU){
-    try{
-      var db=window._fb_db,_doc=window._fb_doc,_setDoc=window._fb_setDoc,_ts=window._fb_serverTimestamp;
-      if(db&&_doc&&_setDoc&&_ts){
-        _setDoc(_doc(db,'readProgress',window.CU.uid+'_'+w.id),{
-          uid:window.CU.uid,workId:w.id,workTitle:w.title||'',
-          coverUrl:w.coverUrl||'',workType:w.type||'',
-          scrollPct:pct,updatedAt:_ts()
-        },{merge:true}).catch(function(){});
-      }
-    }catch(e){}
-  } else { try{ localStorage.setItem('rp_'+w.id,pct); }catch(e){} }
-}
-window.nvUpdateCharCount = function(el){
-  const lbl = document.getElementById('nv-char-count');
-  if(lbl) lbl.textContent = (el.value?.length||0).toLocaleString('ar')+' حرف';
-};
-
 window.nvUpdateCharCount = function(el){
   const lbl = document.getElementById('nv-char-count');
   if(lbl) lbl.textContent = (el.value?.length||0).toLocaleString('ar')+' حرف';
@@ -3783,7 +3384,6 @@ body.light-mode .stat-card{background:#fff;border-color:rgba(0,0,0,.08);}
 body.light-mode .p-av-ring.ring-new{opacity:.85;}
 body.light-mode .notif-drop{background:#fff;border-color:rgba(0,0,0,.1);}
 body.light-mode .fbtn{border-color:rgba(0,0,0,.15);color:#555;}
-body.light-mode .reader-page,.body.light-mode #pdf-viewer-page{background:#f0f2f5;}
 /* theme toggle btn */
 .theme-btn{background:transparent;border:1.5px solid var(--br);border-radius:8px;color:var(--w);cursor:pointer;font-size:1rem;padding:.42rem .7rem;transition:all .3s;line-height:1;}
 .theme-btn:hover{border-color:var(--gold);transform:rotate(20deg);}
@@ -4358,29 +3958,6 @@ body.light-mode .social-input-wrap{background:rgba(0,0,0,.03);}
 /* LIBRARY PAGE */
 .lib-page{max-width:1100px;margin:0 auto;padding:4rem 2rem;}
 
-/* READER */
-#reader-page{display:none;position:fixed;inset:0;background:#000;z-index:9999;flex-direction:column;overflow:hidden;}
-.reader-nav{height:56px;background:rgba(8,8,15,.95);border-bottom:1px solid var(--br);display:flex;align-items:center;justify-content:space-between;padding:0 1.5rem;flex-shrink:0;}
-.reader-nav h3{font-size:1rem;font-weight:700;}
-.reader-close{background:var(--red);border:none;color:#fff;width:36px;height:36px;border-radius:8px;cursor:pointer;font-size:1.1rem;display:flex;align-items:center;justify-content:center;}
-#reader-content{flex:1;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;align-items:center;gap:0;padding:0;background:#111;scroll-snap-type:none;transition:all .3s;}
-#reader-content.paged-mode{overflow:hidden;justify-content:center;}
-#reader-content.paged-mode .reader-img{display:none;}
-#reader-content.paged-mode .reader-img.active-page{display:block;}
-.reader-img{width:100%;max-width:800px;display:block;user-select:none;-webkit-user-drag:none;}
-.reader-img::selection{background:transparent;}
-.reader-tool-btn{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);color:rgba(255,255,255,.8);border-radius:8px;padding:.3rem .7rem;font-size:.72rem;font-family:'Tajawal';font-weight:700;cursor:pointer;transition:all .2s;white-space:nowrap;}
-.reader-tool-btn:hover{background:rgba(232,25,44,.2);border-color:var(--red);color:#fff;}
-.reader-nav-btn{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);color:rgba(255,255,255,.8);border-radius:10px;padding:.55rem 1.3rem;font-family:'Tajawal';font-size:.85rem;font-weight:800;cursor:pointer;transition:all .2s;flex:1;max-width:140px;}
-.reader-nav-btn:hover:not(:disabled){background:var(--red);border-color:var(--red);color:#fff;}
-.reader-nav-btn:disabled{opacity:.25;cursor:not-allowed;}
-/* swipe hint animation */
-@keyframes swipeHint{0%{opacity:0;transform:translateX(30px)}30%{opacity:1}70%{opacity:1}100%{opacity:0;transform:translateX(-30px)}}
-.swipe-hint{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:rgba(0,0,0,.75);color:#fff;border-radius:16px;padding:.8rem 1.5rem;font-size:.9rem;font-weight:800;pointer-events:none;animation:swipeHint 2s ease forwards;z-index:20;white-space:nowrap;}
-/* شريط التقدم */
-#reader-page{position:relative;}
-/* زر الاستئناف — hover effect */
-#reader-resume-btn:hover{border-color:var(--red);background:rgba(8,8,15,1);}
 
 /* MODALS */
 .mo{position:fixed;inset:0;background:rgba(0,0,0,.88);backdrop-filter:blur(12px);z-index:9000;display:none;align-items:center;justify-content:center;padding:1rem;}
@@ -4980,29 +4557,6 @@ body.light-mode .social-input-wrap{background:rgba(0,0,0,.03);}
 /* LIBRARY PAGE */
 .lib-page{max-width:1100px;margin:0 auto;padding:4rem 2rem;}
 
-/* READER */
-#reader-page{display:none;position:fixed;inset:0;background:#000;z-index:9999;flex-direction:column;overflow:hidden;}
-.reader-nav{height:56px;background:rgba(8,8,15,.95);border-bottom:1px solid var(--br);display:flex;align-items:center;justify-content:space-between;padding:0 1.5rem;flex-shrink:0;}
-.reader-nav h3{font-size:1rem;font-weight:700;}
-.reader-close{background:var(--red);border:none;color:#fff;width:36px;height:36px;border-radius:8px;cursor:pointer;font-size:1.1rem;display:flex;align-items:center;justify-content:center;}
-#reader-content{flex:1;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;align-items:center;gap:0;padding:0;background:#111;scroll-snap-type:none;transition:all .3s;}
-#reader-content.paged-mode{overflow:hidden;justify-content:center;}
-#reader-content.paged-mode .reader-img{display:none;}
-#reader-content.paged-mode .reader-img.active-page{display:block;}
-.reader-img{width:100%;max-width:800px;display:block;user-select:none;-webkit-user-drag:none;}
-.reader-img::selection{background:transparent;}
-.reader-tool-btn{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);color:rgba(255,255,255,.8);border-radius:8px;padding:.3rem .7rem;font-size:.72rem;font-family:'Tajawal';font-weight:700;cursor:pointer;transition:all .2s;white-space:nowrap;}
-.reader-tool-btn:hover{background:rgba(232,25,44,.2);border-color:var(--red);color:#fff;}
-.reader-nav-btn{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);color:rgba(255,255,255,.8);border-radius:10px;padding:.55rem 1.3rem;font-family:'Tajawal';font-size:.85rem;font-weight:800;cursor:pointer;transition:all .2s;flex:1;max-width:140px;}
-.reader-nav-btn:hover:not(:disabled){background:var(--red);border-color:var(--red);color:#fff;}
-.reader-nav-btn:disabled{opacity:.25;cursor:not-allowed;}
-/* swipe hint animation */
-@keyframes swipeHint{0%{opacity:0;transform:translateX(30px)}30%{opacity:1}70%{opacity:1}100%{opacity:0;transform:translateX(-30px)}}
-.swipe-hint{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:rgba(0,0,0,.75);color:#fff;border-radius:16px;padding:.8rem 1.5rem;font-size:.9rem;font-weight:800;pointer-events:none;animation:swipeHint 2s ease forwards;z-index:20;white-space:nowrap;}
-/* شريط التقدم */
-#reader-page{position:relative;}
-/* زر الاستئناف — hover effect */
-#reader-resume-btn:hover{border-color:var(--red);background:rgba(8,8,15,1);}
 
 /* MODALS */
 .mo{position:fixed;inset:0;background:rgba(0,0,0,.88);backdrop-filter:blur(12px);z-index:9000;display:none;align-items:center;justify-content:center;padding:1rem;}
@@ -5395,9 +4949,6 @@ body.light-mode .stab:hover{color:var(--red);}
   .about-hero-title{font-size:2.5rem;}
 }
 
-/* ══════════════════════════════════════
-   قارئ الروايات النصي
-══════════════════════════════════════ */
 /* محرر الروايات في النشر */
 .novel-pub-wrap{display:none;}
 .novel-pub-wrap.show{display:block;}
@@ -5488,290 +5039,6 @@ if("serviceWorker" in navigator){
 
 <!-- TOAST -->
 <div class="toast" id="toast"></div>
-
-<!-- ═══════════════════════════════════════════
-     قارئ MangaVerse الجديد (PDF + صور + نص)
-     يستبدل pdf-viewer-page و reader-page للـ PDF والصور
-════════════════════════════════════════════ -->
-<style>
-/* ── متغيرات القارئ الجديد ── */
-#mv-reader-shell {
-  display: none;
-  position: fixed;
-  inset: 0;
-  z-index: 10000;
-  background: var(--mvrd-bg, #0d0d1a);
-  flex-direction: column;
-  overflow: hidden;
-  font-family: 'Tajawal', sans-serif;
-}
-#mv-reader-shell.open { display: flex; }
-
-/* ثيمات */
-#mv-reader-shell[data-theme="sepia"]  { --mvrd-bg:#2c1f0e; --mvrd-page:#3a2a14; --mvrd-text:#e8d5b0; --mvrd-br:rgba(232,213,176,.1); --mvrd-btn:rgba(232,213,176,.07); --mvrd-bth:rgba(232,213,176,.15); }
-#mv-reader-shell[data-theme="light"]  { --mvrd-bg:#f5f0eb; --mvrd-page:#ffffff; --mvrd-text:#1a1a1a; --mvrd-br:rgba(0,0,0,.08); --mvrd-btn:rgba(0,0,0,.05); --mvrd-bth:rgba(0,0,0,.1); }
-#mv-reader-shell[data-theme="night"]  { --mvrd-bg:#060b14; --mvrd-page:#0a1020; --mvrd-text:#c8d8f0; --mvrd-br:rgba(100,150,255,.08); --mvrd-btn:rgba(100,150,255,.06); --mvrd-bth:rgba(100,150,255,.14); }
-#mv-reader-shell                      { --mvrd-bg:#0d0d1a; --mvrd-page:#1a1a2e; --mvrd-text:rgba(255,255,255,.88); --mvrd-br:rgba(255,255,255,.07); --mvrd-btn:rgba(255,255,255,.06); --mvrd-bth:rgba(255,255,255,.12); }
-
-/* شريط الأدوات */
-#mv-topbar {
-  display: flex; align-items: center; justify-content: space-between; gap: .5rem;
-  padding: .6rem 1.2rem;
-  background: var(--mvrd-page);
-  border-bottom: 1px solid var(--mvrd-br);
-  flex-shrink: 0; flex-wrap: wrap; z-index: 10;
-  box-shadow: 0 2px 20px rgba(0,0,0,.3);
-}
-.mv-tb-title { font-size: 1rem; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px; color: var(--mvrd-text); }
-.mv-tb-title span { color: var(--red); font-size: .72rem; font-weight: 700; display: block; margin-top: 1px; }
-.mv-tb-group { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; }
-.mv-tb-btn {
-  display: flex; align-items: center; justify-content: center; gap: .3rem;
-  padding: .42rem .8rem;
-  background: var(--mvrd-btn); border: 1px solid var(--mvrd-br); border-radius: 8px;
-  color: var(--mvrd-text); font-family: 'Tajawal'; font-size: .82rem; font-weight: 700;
-  cursor: pointer; transition: all .2s; white-space: nowrap; line-height: 1;
-}
-.mv-tb-btn:hover { background: var(--mvrd-bth); }
-.mv-tb-btn.icon-only { padding: .42rem .55rem; }
-.mv-page-counter {
-  display: flex; align-items: center; gap: .5rem;
-  background: var(--mvrd-btn); border: 1px solid var(--mvrd-br); border-radius: 8px;
-  padding: .3rem .7rem; font-size: .85rem; font-weight: 800; color: var(--mvrd-text);
-}
-.mv-page-counter input { width: 42px; background: transparent; border: none; outline: none; color: var(--red); font-family: 'Tajawal'; font-size: .9rem; font-weight: 900; text-align: center; }
-.mv-page-counter .sep { color: rgba(255,255,255,.3); }
-
-/* شريط التقدم */
-#mv-progress-bar-wrap { height: 3px; background: var(--mvrd-br); flex-shrink: 0; }
-#mv-progress-bar { height: 100%; background: linear-gradient(90deg, var(--red), #f5a623); transition: width .3s ease; width: 0%; }
-
-/* منطقة القراءة */
-#mv-reader-body { flex: 1; overflow-y: auto; overflow-x: hidden; background: var(--mvrd-bg); scroll-behavior: smooth; position: relative; }
-#mv-reader-body::-webkit-scrollbar { width: 6px; }
-#mv-reader-body::-webkit-scrollbar-thumb { background: rgba(232,25,44,.3); border-radius: 3px; }
-#mv-reader-body::-webkit-scrollbar-thumb:hover { background: rgba(232,25,44,.6); }
-
-/* حاوية PDF */
-#mv-pdf-container { display: flex; flex-direction: column; align-items: center; gap: 1.5rem; padding: 2rem 1rem; min-height: 100%; }
-.mv-pdf-page-wrap { position: relative; box-shadow: 0 8px 40px rgba(0,0,0,.6); border-radius: 4px; overflow: hidden; background: var(--mvrd-page); max-width: 100%; }
-.mv-pdf-page-wrap canvas { display: block; max-width: 100%; height: auto !important; }
-.mv-pdf-page-num { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.55); color: rgba(255,255,255,.7); font-size: .7rem; font-weight: 700; padding: 2px 10px; border-radius: 20px; font-family: 'Tajawal'; pointer-events: none; }
-
-/* حاوية الصور */
-#mv-images-container { display: none; flex-direction: column; align-items: center; gap: 0; min-height: 100%; }
-.mv-manga-img-wrap { width: 100%; max-width: 800px; margin: 0 auto; }
-.mv-manga-img-wrap img { width: 100%; height: auto; display: block; user-select: none; -webkit-user-drag: none; }
-#mv-images-container.paged-mode { justify-content: center; align-items: center; padding: 1rem; }
-#mv-images-container.paged-mode .mv-manga-img-wrap { max-width: 600px; box-shadow: 0 8px 40px rgba(0,0,0,.6); border-radius: 4px; overflow: hidden; }
-#mv-images-container.paged-mode .mv-manga-img-wrap:not(.mv-active-page) { display: none; }
-
-/* حاوية رواية نصية */
-#mv-novel-container { display: none; max-width: 740px; margin: 0 auto; padding: 3rem 2rem 5rem; min-height: 100%; }
-#mv-novel-text { font-size: var(--mv-font-size, 18px); line-height: var(--mv-line-height, 2.1); color: var(--mvrd-text); text-align: right; direction: rtl; white-space: pre-wrap; word-break: break-word; font-weight: 400; }
-
-/* شريط الفصول */
-#mv-chapter-nav { display: none; align-items: center; justify-content: space-between; gap: .5rem; padding: .7rem 1.2rem; background: var(--mvrd-page); border-top: 1px solid var(--mvrd-br); flex-shrink: 0; }
-#mv-chapter-nav.show { display: flex; }
-.mv-ch-lbl { font-size: .85rem; font-weight: 800; color: var(--mvrd-text); }
-
-/* تنقل الصور */
-#mv-paged-nav { display: none; align-items: center; justify-content: center; gap: .8rem; padding: .6rem 1.2rem; background: var(--mvrd-page); border-top: 1px solid var(--mvrd-br); flex-shrink: 0; }
-#mv-paged-nav.show { display: flex; }
-.mv-pn-btn { padding: .45rem 1.1rem; background: var(--mvrd-btn); border: 1px solid var(--mvrd-br); border-radius: 8px; color: var(--mvrd-text); font-family: 'Tajawal'; font-size: .85rem; font-weight: 700; cursor: pointer; transition: all .2s; }
-.mv-pn-btn:hover:not(:disabled) { background: var(--red); border-color: var(--red); color: #fff; }
-.mv-pn-btn:disabled { opacity: .35; cursor: not-allowed; }
-
-/* لوحة الإعدادات */
-#mv-settings-panel { display: none; position: absolute; top: 60px; left: 1rem; background: var(--mvrd-page); border: 1px solid var(--mvrd-br); border-radius: 14px; padding: 1.2rem; min-width: 260px; z-index: 100; box-shadow: 0 12px 40px rgba(0,0,0,.5); }
-#mv-settings-panel.open { display: block; }
-.mv-sp-label { font-size: .72rem; font-weight: 800; color: rgba(255,255,255,.45); text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: .5rem; display: block; }
-.mv-sp-row { display: flex; align-items: center; gap: .5rem; margin-bottom: 1rem; flex-wrap: wrap; }
-.mv-sp-chip { padding: .32rem .8rem; background: var(--mvrd-btn); border: 1px solid var(--mvrd-br); border-radius: 20px; font-size: .8rem; font-weight: 700; cursor: pointer; color: var(--mvrd-text); transition: all .2s; font-family: 'Tajawal'; }
-.mv-sp-chip.active, .mv-sp-chip:hover { background: var(--red); border-color: var(--red); color: #fff; }
-.mv-theme-chip { width: 32px; height: 32px; border-radius: 50%; border: 2.5px solid var(--mvrd-br); cursor: pointer; transition: all .2s; display: inline-flex; align-items: center; justify-content: center; font-size: .9rem; }
-.mv-theme-chip.active { border-color: var(--red); box-shadow: 0 0 8px rgba(232,25,44,.35); }
-.mv-fs-control { display: flex; align-items: center; gap: .5rem; background: var(--mvrd-btn); border: 1px solid var(--mvrd-br); border-radius: 8px; padding: .2rem .5rem; }
-.mv-fs-btn { background: none; border: none; color: var(--mvrd-text); font-size: 1rem; cursor: pointer; padding: .2rem .4rem; border-radius: 4px; }
-.mv-fs-btn:hover { background: var(--mvrd-bth); }
-#mv-fs-val { font-size: .85rem; font-weight: 800; color: var(--red); min-width: 32px; text-align: center; }
-
-/* تحميل */
-#mv-reader-loading { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; padding: 4rem 2rem; color: rgba(255,255,255,.4); font-size: .95rem; }
-.mv-spin-circle { width: 44px; height: 44px; border: 3px solid rgba(255,255,255,.08); border-top-color: var(--red); border-radius: 50%; animation: mv-spin .9s linear infinite; }
-@keyframes mv-spin { to { transform: rotate(360deg); } }
-.mv-load-prog-wrap { width: 200px; height: 4px; background: rgba(255,255,255,.08); border-radius: 2px; overflow: hidden; }
-.mv-load-prog-fill { height: 100%; background: linear-gradient(90deg, var(--red), #f5a623); border-radius: 2px; transition: width .3s; }
-
-/* استئناف */
-#mv-resume-toast { display: none; position: fixed; bottom: 5rem; left: 50%; transform: translateX(-50%); background: var(--mvrd-page); border: 1px solid var(--red); border-radius: 12px; padding: .7rem 1.2rem; font-size: .85rem; font-weight: 700; color: var(--mvrd-text); z-index: 200; box-shadow: 0 4px 20px rgba(0,0,0,.4); cursor: pointer; gap: .6rem; align-items: center; white-space: nowrap; font-family: 'Tajawal'; }
-#mv-resume-toast.show { display: flex; }
-#mv-resume-toast:hover { background: var(--red); color: #fff; }
-
-/* Responsive */
-@media(max-width:600px) { #mv-topbar { padding: .5rem .8rem; gap: .4rem; } .mv-tb-title { max-width: 110px; font-size: .88rem; } #mv-pdf-container { padding: 1rem .5rem; } }
-</style>
-
-<!-- HTML القارئ الجديد -->
-<div id="mv-reader-shell">
-  <!-- شريط الأدوات -->
-  <div id="mv-topbar">
-    <div class="mv-tb-title" id="mv-tb-title">
-      عنوان العمل
-      <span id="mv-tb-type">PDF</span>
-    </div>
-    <div class="mv-tb-group" id="mv-page-controls" style="display:none">
-      <button class="mv-tb-btn" onclick="mvPrevPage()">&#8250; السابقة</button>
-      <div class="mv-page-counter">
-        <input type="number" id="mv-page-inp" value="1" min="1"
-          onchange="mvGoToPage(this.value)"
-          onkeydown="if(event.key==='Enter')mvGoToPage(this.value)">
-        <span class="sep">/</span>
-        <span id="mv-total-pages-lbl">—</span>
-      </div>
-      <button class="mv-tb-btn" onclick="mvNextPage()">&#8249; التالية</button>
-    </div>
-    <div class="mv-tb-group">
-      <div class="mv-tb-group" id="mv-zoom-controls" style="display:none">
-        <button class="mv-tb-btn icon-only" onclick="mvChangeZoom(-10)">−</button>
-        <span class="mv-page-counter" style="min-width:58px;justify-content:center"><span id="mv-zoom-lbl">100%</span></span>
-        <button class="mv-tb-btn icon-only" onclick="mvChangeZoom(+10)">+</button>
-        <button class="mv-tb-btn icon-only" onclick="mvChangeZoom(0)" title="ملاءمة">⊡</button>
-      </div>
-      <button class="mv-tb-btn icon-only" onclick="mvToggleSettings()" title="إعدادات">⚙️</button>
-      <button class="mv-tb-btn icon-only" onclick="mvToggleFullscreen()" title="ملء الشاشة">⛶</button>
-      <button class="mv-tb-btn icon-only" onclick="mvCloseReader()" title="إغلاق">✕</button>
-    </div>
-  </div>
-
-  <!-- شريط التقدم -->
-  <div id="mv-progress-bar-wrap"><div id="mv-progress-bar"></div></div>
-
-  <!-- لوحة الإعدادات -->
-  <div id="mv-settings-panel">
-    <span class="mv-sp-label">الثيم</span>
-    <div class="mv-sp-row">
-      <div class="mv-theme-chip active" data-theme="dark"  onclick="mvSetTheme('dark')"  style="background:#0d0d1a" title="داكن">🌙</div>
-      <div class="mv-theme-chip"        data-theme="sepia" onclick="mvSetTheme('sepia')" style="background:#3a2a14" title="سيبيا">☕</div>
-      <div class="mv-theme-chip"        data-theme="light" onclick="mvSetTheme('light')" style="background:#f5f0eb" title="فاتح">☀️</div>
-      <div class="mv-theme-chip"        data-theme="night" onclick="mvSetTheme('night')" style="background:#060b14" title="ليلي">🌌</div>
-    </div>
-    <div id="mv-font-controls">
-      <span class="mv-sp-label">حجم الخط</span>
-      <div class="mv-sp-row">
-        <div class="mv-fs-control">
-          <button class="mv-fs-btn" onclick="mvChangeFontSize(-1)">−</button>
-          <span id="mv-fs-val">18</span>
-          <button class="mv-fs-btn" onclick="mvChangeFontSize(+1)">+</button>
-        </div>
-      </div>
-      <span class="mv-sp-label">تباعد الأسطر</span>
-      <div class="mv-sp-row">
-        <span class="mv-sp-chip"        onclick="mvSetLineH(this,'1.8')">مضغوط</span>
-        <span class="mv-sp-chip active" onclick="mvSetLineH(this,'2.1')">متوسط</span>
-        <span class="mv-sp-chip"        onclick="mvSetLineH(this,'2.6')">واسع</span>
-      </div>
-    </div>
-    <div id="mv-img-mode-controls" style="display:none">
-      <span class="mv-sp-label">وضع العرض</span>
-      <div class="mv-sp-row">
-        <span class="mv-sp-chip active" onclick="mvSetImgMode(this,'scroll')">📜 تمرير</span>
-        <span class="mv-sp-chip"        onclick="mvSetImgMode(this,'paged')">📄 صفحة</span>
-      </div>
-    </div>
-    <div id="mv-pdf-fit-controls" style="display:none">
-      <span class="mv-sp-label">ملاءمة الصفحة</span>
-      <div class="mv-sp-row">
-        <span class="mv-sp-chip active" onclick="mvSetFitMode(this,'width')">عرض الشاشة</span>
-      </div>
-    </div>
-  </div>
-
-  <!-- منطقة القراءة -->
-  <div id="mv-reader-body" onscroll="mvOnBodyScroll()">
-    <div id="mv-reader-loading">
-      <div class="mv-spin-circle"></div>
-      <span id="mv-loading-text">جاري تحميل الملف...</span>
-      <div class="mv-load-prog-wrap"><div class="mv-load-prog-fill" id="mv-load-prog" style="width:0%"></div></div>
-    </div>
-    <div id="mv-pdf-container" style="display:none"></div>
-    <div id="mv-novel-container"><div id="mv-novel-text"></div></div>
-    <div id="mv-images-container"></div>
-  </div>
-
-  <!-- تنقل الصور -->
-  <div id="mv-paged-nav">
-    <button class="mv-pn-btn" id="mv-pn-prev" onclick="mvImgPrev()">&#8250; السابقة</button>
-    <span id="mv-paged-lbl" style="font-size:.85rem;font-weight:800;color:rgba(255,255,255,.5);min-width:60px;text-align:center">1 / 1</span>
-    <button class="mv-pn-btn" id="mv-pn-next" onclick="mvImgNext()">&#8249; التالية</button>
-  </div>
-
-  <!-- تنقل الفصول -->
-  <div id="mv-chapter-nav">
-    <button class="mv-tb-btn" id="mv-ch-prev-btn" onclick="mvPrevChapter()">&#8250; الفصل السابق</button>
-    <span class="mv-ch-lbl" id="mv-ch-lbl">الفصل 1</span>
-    <button class="mv-tb-btn" id="mv-ch-next-btn" onclick="mvNextChapter()">&#8249; الفصل التالي</button>
-  </div>
-</div>
-
-<!-- زر الاستئناف -->
-<div id="mv-resume-toast" onclick="mvDoResume()">📌 استئناف من حيث توقفت</div>
-
-<!-- PDF VIEWER PAGE -->
-<div id="pdf-viewer-page" style="display:none;position:fixed;inset:0;background:#141414;z-index:9998;flex-direction:column;">
-  <!-- شريط العنوان -->
-  <div style="height:54px;background:rgba(8,8,15,.98);border-bottom:1px solid var(--br);display:flex;align-items:center;justify-content:space-between;padding:0 1rem;flex-shrink:0;gap:.5rem;">
-    <button onclick="closePdfViewer()" style="background:rgba(255,255,255,.08);border:1px solid var(--br);color:var(--w);width:36px;height:36px;border-radius:8px;cursor:pointer;font-size:1.1rem;flex-shrink:0;">✕</button>
-    <h3 id="pdf-viewer-title" style="font-size:.9rem;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;text-align:center;"></h3>
-    <button id="pdf-mode-btn" onclick="togglePdfMode()" style="background:rgba(255,255,255,.08);border:1px solid var(--br);color:var(--w);border-radius:8px;padding:.45rem .7rem;font-family:'Tajawal';font-size:.78rem;cursor:pointer;flex-shrink:0;">📜 عمودي</button>
-    <button id="pdf-download-btn" style="background:rgba(255,255,255,.08);border:1px solid var(--br);color:var(--w);border-radius:8px;padding:.45rem .8rem;font-family:'Tajawal';font-size:.8rem;cursor:pointer;flex-shrink:0;">📥 تحميل</button>
-  </div>
-  <!-- منطقة العرض -->
-  <div id="pdf-canvas-wrap" style="flex:1;overflow-y:auto;padding:1rem;"></div>
-  <!-- شريط التنقل بين الصفحات -->
-  <div style="height:52px;background:rgba(8,8,15,.97);border-top:1px solid var(--br);display:flex;align-items:center;justify-content:center;gap:1rem;flex-shrink:0;">
-    <button id="pdf-prev-btn" onclick="pdfPrevPage()"
-      style="background:rgba(255,255,255,.08);border:1px solid var(--br);color:var(--w);width:40px;height:38px;border-radius:8px;cursor:pointer;font-size:1.1rem;transition:all .2s;"
-      onmouseover="this.style.background='var(--red)'" onmouseout="this.style.background='rgba(255,255,255,.08)'">‹</button>
-    <span id="pdf-page-lbl" style="font-size:.9rem;font-weight:700;color:rgba(255,255,255,.7);min-width:70px;text-align:center;">1 / 1</span>
-    <button id="pdf-next-btn" onclick="pdfNextPage()"
-      style="background:rgba(255,255,255,.08);border:1px solid var(--br);color:var(--w);width:40px;height:38px;border-radius:8px;cursor:pointer;font-size:1.1rem;transition:all .2s;"
-      onmouseover="this.style.background='var(--red)'" onmouseout="this.style.background='rgba(255,255,255,.08)'">›</button>
-  </div>
-</div>
-
-<!-- READER PAGE -->
-<div id="reader-page">
-  <div class="reader-nav">
-    <h3 id="reader-title">القارئ</h3>
-    <div style="display:flex;align-items:center;gap:.6rem">
-      <button class="reader-tool-btn" id="reader-mode-btn" onclick="window.toggleReaderMode()" title="تبديل وضع القراءة">📜 عمودي</button>
-      <span id="reader-progress-lbl" style="font-size:.78rem;color:rgba(255,255,255,.5);font-weight:700"></span>
-      <button class="reader-close" onclick="closeReader()" aria-label="إغلاق القارئ">✕</button>
-    </div>
-  </div>
-  <!-- شريط التقدم -->
-  <div style="height:3px;background:rgba(255,255,255,.08);flex-shrink:0">
-    <div id="reader-progress-bar" style="height:100%;background:linear-gradient(90deg,var(--red),var(--gold));width:0%;transition:width .3s"></div>
-  </div>
-  <!-- زر الاستئناف -->
-  <div id="reader-resume-btn" style="display:none;position:absolute;top:70px;left:50%;transform:translateX(-50%);z-index:10;background:rgba(8,8,15,.95);border:1px solid rgba(232,25,44,.5);border-radius:12px;padding:.75rem 1.5rem;align-items:center;gap:.7rem;cursor:pointer;box-shadow:0 4px 20px rgba(0,0,0,.6)">
-    <span style="font-size:1.1rem">📌</span>
-    <div>
-      <div style="font-size:.85rem;font-weight:800;color:#f0f0f0">استئناف القراءة</div>
-      <div style="font-size:.72rem;color:rgba(255,255,255,.5)">اضغط للعودة لآخر موضع</div>
-    </div>
-    <span style="color:var(--red);font-size:.8rem;font-weight:800">←</span>
-  </div>
-  <!-- منطقة القراءة + أزرار التنقل (وضع الصفحة) -->
-  <div id="reader-content"></div>
-  <!-- أزرار التنقل بين الصفحات — تظهر في وضع الصفحة الواحدة فقط -->
-  <div id="reader-paged-nav" style="display:none;flex-shrink:0;background:rgba(8,8,15,.97);border-top:1px solid rgba(255,255,255,.07);padding:.6rem 1.2rem;align-items:center;justify-content:space-between;gap:1rem">
-    <button class="reader-nav-btn" id="reader-prev-btn" onclick="window.readerPrevPage()">→ السابقة</button>
-    <span id="reader-page-lbl" style="font-size:.82rem;color:rgba(255,255,255,.45);font-weight:800">1 / 1</span>
-    <button class="reader-nav-btn" id="reader-next-btn" onclick="window.readerNextPage()">التالية ←</button>
-  </div>
-</div>
 
 
 <!-- AUTH MODAL -->
@@ -7491,14 +6758,6 @@ function toast(msg,type=''){
   clearTimeout(_tt); _tt=setTimeout(()=>el.classList.remove('show'),3500);
 }
 
-// Protect images in reader
-document.addEventListener('contextmenu',e=>{
-  if(e.target.closest('#reader-page')) e.preventDefault();
-});
-document.addEventListener('dragstart',e=>{
-  if(e.target.closest('#reader-page')) e.preventDefault();
-});
-
 
 // ─── TERMS ───
 window.openTermsModal=function(fromRegister=true){
@@ -8241,512 +7500,6 @@ window.resetCreationType = () => {
 
 
 
-<!-- ═══════════════════════════════════════════════════
-     JS القارئ الجديد (PDF.js + صور + نص)
-════════════════════════════════════════════════════ -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script>
-(function(){
-'use strict';
-
-function G(id){ return document.getElementById(id); }
-
-const MV = {
-  mode: 'pdf', pdfDoc: null, pdfCurrentPage: 1, pdfTotalPages: 0,
-  pdfZoom: 1.4, pdfFitMode: 'width', imgPages: [], imgCurrentPage: 0,
-  imgMode: 'scroll', chapters: [], chapterIdx: 0, workId: null, workTitle: '',
-  fontSize: 18, lineHeight: 2.1, theme: 'dark', savedPct: 0, onClose: null, onProgress: null,
-};
-
-window.MangaReaderOpen = function(opts){
-  opts = opts || {};
-  MV.workId=opts.workId||null; MV.workTitle=opts.title||'عمل إبداعي';
-  MV.savedPct=opts.savedPct||0; MV.chapters=opts.chapters||[];
-  MV.chapterIdx=opts.chapterIdx||0; MV.onClose=opts.onClose||null; MV.onProgress=opts.onProgress||null;
-  _mvLoadSettings();
-  const titleEl=G('mv-tb-title');
-  if(titleEl){ titleEl.childNodes[0].nodeValue=MV.workTitle+'\n'; }
-  const shell=G('mv-reader-shell');
-  if(shell){ shell.classList.add('open'); document.body.style.overflow='hidden'; }
-  if(MV.chapters.length>0) _mvLoadChapter(MV.chapterIdx,opts);
-  else _mvStartMode(opts.mode||'pdf',opts);
-};
-
-function _mvStartMode(mode,opts){
-  MV.mode=mode;
-  var ids=['mv-pdf-container','mv-novel-container','mv-images-container'];
-  ids.forEach(function(id){ var el=G(id); if(el) el.style.display='none'; });
-  var nav=G('mv-paged-nav'); if(nav) nav.classList.remove('show');
-  ['mv-page-controls','mv-zoom-controls','mv-font-controls','mv-img-mode-controls','mv-pdf-fit-controls'].forEach(function(id){
-    var el=G(id); if(el) el.style.display='none';
-  });
-  var loading=G('mv-reader-loading'); if(loading) loading.style.display='flex';
-  var prog=G('mv-load-prog'); if(prog) prog.style.width='0%';
-
-  if(mode==='pdf'){
-    G('mv-tb-type').textContent='رواية • PDF';
-    G('mv-zoom-controls').style.display='flex';
-    G('mv-page-controls').style.display='flex';
-    G('mv-pdf-fit-controls').style.display='block';
-    _mvLoadPDF(opts.pdfUrl);
-  } else if(mode==='novel'){
-    G('mv-tb-type').textContent='رواية • نص';
-    G('mv-font-controls').style.display='block';
-    _mvLoadNovel(opts.novelText||'');
-  } else if(mode==='images'){
-    G('mv-tb-type').textContent='مانجا / ويبتون';
-    G('mv-img-mode-controls').style.display='block';
-    G('mv-page-controls').style.display='flex';
-    _mvLoadImages(opts.pages||[]);
-  }
-}
-
-async function _mvLoadPDF(url){
-  if(!url){ _mvShowError('لم يتم تحديد رابط الملف'); return; }
-  if(window.pdfjsLib){
-    pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-  }
-  var ltxt=G('mv-loading-text'); if(ltxt) ltxt.textContent='جاري تحميل الملف...';
-  var lp=G('mv-load-prog'); if(lp) lp.style.width='5%';
-
-  // ── تحويل الروابط لدعم CORS ──
-  function _fixCloudinaryUrl(u){
-    if(!u) return u;
-    // روابط jsDelivr — تعمل مباشرة بدون تعديل
-    if(u.includes('cdn.jsdelivr.net')) return u;
-    // روابط GitHub الخام — حوّلها إلى jsDelivr
-    if(u.includes('raw.githubusercontent.com')){
-      return u
-        .replace('raw.githubusercontent.com','cdn.jsdelivr.net/gh')
-        .replace('/main/',  '@main/')
-        .replace('/master/','@master/');
-    }
-    // Cloudinary raw — أضف fl_attachment:false
-    if(u.includes('res.cloudinary.com') && u.includes('/raw/upload/')){
-      return u.replace('/raw/upload/', '/raw/upload/fl_attachment:false/');
-    }
-    return u;
-  }
-
-  // ── محاولة تحميل عبر fetch أولاً (يتجاوز بعض مشاكل CORS) ──
-  async function _fetchPdfBytes(u){
-    try{
-      var r=await fetch(u,{method:'GET',mode:'cors',credentials:'omit'});
-      if(!r.ok) throw new Error('HTTP '+r.status);
-      var buf=await r.arrayBuffer();
-      return new Uint8Array(buf);
-    }catch(e){ return null; }
-  }
-
-  var fixedUrl = _fixCloudinaryUrl(url);
-
-  try{
-    // جرب fetch أولاً للحصول على البايتات مباشرة
-    var pdfBytes = await _fetchPdfBytes(fixedUrl);
-
-    var taskOpts = {
-      cMapUrl:'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/cmaps/',
-      cMapPacked:true,
-      standardFontDataUrl:'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/standard_fonts/',
-      useSystemFonts: true,
-      disableFontFace: false,
-      disableRange: false,
-      disableStream: false,
-    };
-
-    if(pdfBytes){
-      taskOpts.data = pdfBytes;
-    } else {
-      taskOpts.url = fixedUrl;
-      taskOpts.withCredentials = false;
-    }
-
-    var loadingTask=pdfjsLib.getDocument(taskOpts);
-    loadingTask.onProgress=function(data){
-      if(data.total>0){
-        var pct=Math.round((data.loaded/data.total)*80)+5;
-        if(lp) lp.style.width=pct+'%';
-        if(ltxt) ltxt.textContent='جاري التحميل... '+Math.round(data.loaded/1024)+'KB';
-      }
-    };
-    MV.pdfDoc=await loadingTask.promise;
-    MV.pdfTotalPages=MV.pdfDoc.numPages;
-    if(lp) lp.style.width='95%';
-    var tpl=G('mv-total-pages-lbl'); if(tpl) tpl.textContent=MV.pdfTotalPages;
-    var pi=G('mv-page-inp'); if(pi) pi.max=MV.pdfTotalPages;
-    G('mv-reader-loading').style.display='none';
-    G('mv-pdf-container').style.display='flex';
-    await _mvCalcPDFScale();
-    MV.pdfCurrentPage=1;
-    await _mvRenderAllPDFPages();
-    _mvCheckResume();
-  }catch(e){
-    console.error('PDF error:',e);
-    // ── Fallback: عرض عبر Google Docs Viewer ──
-    _mvShowPDFFallback(url);
-  }
-}
-
-function _mvShowPDFFallback(url){
-  var container=G('mv-reader-body');
-  if(!container) return;
-  var loading=G('mv-reader-loading'); if(loading) loading.style.display='none';
-  var googleUrl='https://docs.google.com/viewer?url='+encodeURIComponent(url)+'&embedded=true';
-  container.innerHTML=
-    '<div style="display:flex;flex-direction:column;height:100%;background:#0d0d1a">'+
-    '<iframe src="'+googleUrl+'" style="flex:1;width:100%;border:none;background:#fff" allowfullscreen></iframe>'+
-    '<div style="padding:.8rem 1rem;background:#1a1a2e;border-top:1px solid rgba(255,255,255,.07);display:flex;gap:.8rem;align-items:center;justify-content:center">'+
-    '<a href="'+url+'" target="_blank" rel="noopener" style="background:var(--red,#e8192c);color:#fff;padding:.7rem 1.8rem;border-radius:12px;font-family:Tajawal;font-weight:800;font-size:.95rem;text-decoration:none">📥 تحميل PDF</a>'+
-    '</div></div>';
-}
-
-async function _mvCalcPDFScale(){
-  var page=await MV.pdfDoc.getPage(1);
-  var vp=page.getViewport({scale:1});
-  var body=G('mv-reader-body');
-  var w=(body?body.clientWidth:window.innerWidth)-48;
-  MV.pdfZoom=Math.max(Math.min(w/vp.width,2.5),0.5);
-  var zl=G('mv-zoom-lbl'); if(zl) zl.textContent=Math.round(MV.pdfZoom*100)+'%';
-}
-
-async function _mvRenderAllPDFPages(){
-  var container=G('mv-pdf-container');
-  container.innerHTML='';
-  for(var i=1;i<=MV.pdfTotalPages;i++){
-    var wrap=document.createElement('div');
-    wrap.className='mv-pdf-page-wrap'; wrap.id='mv-pdf-page-'+i; wrap.dataset.page=i;
-    var canvas=document.createElement('canvas');
-    var badge=document.createElement('div'); badge.className='mv-pdf-page-num'; badge.textContent=i+' / '+MV.pdfTotalPages;
-    wrap.appendChild(canvas); wrap.appendChild(badge); container.appendChild(wrap);
-    if(i<=3){ await _mvRenderPDFPage(i,canvas); }
-    else{ canvas.width=100; canvas.height=141; wrap.dataset.rendered='false'; _mvObservePage(wrap,canvas,i); }
-  }
-  _mvUpdatePageUI(1);
-}
-
-async function _mvRenderPDFPage(pageNum,canvas){
-  try{
-    var page=await MV.pdfDoc.getPage(pageNum);
-    var viewport=page.getViewport({scale:MV.pdfZoom});
-    var ctx=canvas.getContext('2d');
-    var dpr=window.devicePixelRatio||1;
-    canvas.width=Math.floor(viewport.width*dpr); canvas.height=Math.floor(viewport.height*dpr);
-    canvas.style.width=Math.floor(viewport.width)+'px'; canvas.style.height=Math.floor(viewport.height)+'px';
-    ctx.scale(dpr,dpr);
-    await page.render({canvasContext:ctx,viewport:viewport,intent:'display'}).promise;
-    if(canvas.parentElement) canvas.parentElement.dataset.rendered='true';
-  }catch(e){ if(e.name!=='RenderingCancelledException') console.warn('صفحة '+pageNum+' فشلت:',e.message); }
-}
-
-var _mvPageObserver=new IntersectionObserver(function(entries){
-  entries.forEach(function(entry){
-    if(entry.isIntersecting){
-      var wrap=entry.target;
-      if(wrap.dataset.rendered==='false'){
-        var canvas=wrap.querySelector('canvas'); var pageNum=parseInt(wrap.dataset.page);
-        wrap.dataset.rendered='loading';
-        _mvRenderPDFPage(pageNum,canvas).then(function(){ wrap.dataset.rendered='true'; });
-        _mvPageObserver.unobserve(wrap);
-      }
-    }
-  });
-},{rootMargin:'200px 0px'});
-
-function _mvObservePage(wrap,canvas,pageNum){
-  MV.pdfDoc.getPage(pageNum).then(function(page){
-    var vp=page.getViewport({scale:MV.pdfZoom});
-    canvas.style.width=Math.floor(vp.width)+'px'; canvas.style.height=Math.floor(vp.height)+'px';
-    canvas.width=2; canvas.height=2;
-  });
-  _mvPageObserver.observe(wrap);
-}
-
-window.mvChangeZoom=async function(delta){
-  if(delta===0) await _mvCalcPDFScale();
-  else MV.pdfZoom=Math.max(0.4,Math.min(MV.pdfZoom+delta*0.1,3));
-  var zl=G('mv-zoom-lbl'); if(zl) zl.textContent=Math.round(MV.pdfZoom*100)+'%';
-  G('mv-pdf-container').querySelectorAll('.mv-pdf-page-wrap').forEach(async function(wrap){
-    if(wrap.dataset.rendered!=='false') await _mvRenderPDFPage(parseInt(wrap.dataset.page),wrap.querySelector('canvas'));
-  });
-};
-
-window.mvGoToPage=function(num){
-  var max=MV.mode==='pdf'?MV.pdfTotalPages:MV.imgPages.length;
-  var n=Math.max(1,Math.min(parseInt(num)||1,max));
-  if(MV.mode==='pdf'){ var el=G('mv-pdf-page-'+n); if(el){ el.scrollIntoView({behavior:'smooth',block:'start'}); _mvUpdatePageUI(n); } }
-  else if(MV.mode==='images') _mvGoToImgPage(n-1);
-};
-window.mvPrevPage=function(){ if(MV.mode==='pdf') mvGoToPage(MV.pdfCurrentPage-1); else if(MV.imgMode==='paged') mvImgPrev(); };
-window.mvNextPage=function(){ if(MV.mode==='pdf') mvGoToPage(MV.pdfCurrentPage+1); else if(MV.imgMode==='paged') mvImgNext(); };
-
-function _mvUpdatePageUI(n){
-  MV.pdfCurrentPage=n;
-  var pi=G('mv-page-inp'); if(pi) pi.value=n;
-  _mvUpdateProgress(n,MV.pdfTotalPages);
-}
-
-function _mvLoadNovel(text){
-  G('mv-reader-loading').style.display='none';
-  G('mv-novel-container').style.display='block';
-  var el=G('mv-novel-text');
-  el.setAttribute('dir','rtl'); el.setAttribute('lang','ar');
-  el.style.direction='rtl'; el.style.textAlign='right';
-  el.textContent=text||'لا يوجد محتوى نصي.';
-  _mvCheckResume();
-}
-
-function _mvLoadImages(pages){
-  MV.imgPages=pages; MV.imgCurrentPage=0;
-  G('mv-reader-loading').style.display='none';
-  G('mv-images-container').style.display='flex';
-  var tpl=G('mv-total-pages-lbl'); if(tpl) tpl.textContent=pages.length;
-  var container=G('mv-images-container'); container.innerHTML='';
-  pages.forEach(function(url,i){
-    var wrap=document.createElement('div'); wrap.className='mv-manga-img-wrap'; wrap.id='mv-img-page-'+i;
-    var img=document.createElement('img');
-    img.loading=i<3?'eager':'lazy'; img.src=url; img.alt='صفحة '+(i+1);
-    img.draggable=false; img.oncontextmenu=function(e){e.preventDefault();};
-    wrap.appendChild(img); container.appendChild(wrap);
-  });
-  _mvGoToImgPage(0); _mvCheckResume();
-}
-
-function _mvGoToImgPage(idx){
-  var pages=G('mv-images-container').querySelectorAll('.mv-manga-img-wrap');
-  idx=Math.max(0,Math.min(idx,MV.imgPages.length-1));
-  MV.imgCurrentPage=idx;
-  if(MV.imgMode==='paged'){
-    pages.forEach(function(p,i){ p.classList.toggle('mv-active-page',i===idx); });
-    var pl=G('mv-paged-lbl'); if(pl) pl.textContent=(idx+1)+' / '+MV.imgPages.length;
-    var pp=G('mv-pn-prev'); if(pp) pp.disabled=idx===0;
-    var pn=G('mv-pn-next'); if(pn) pn.disabled=idx===MV.imgPages.length-1;
-  }
-  var pi=G('mv-page-inp'); if(pi) pi.value=idx+1;
-  _mvUpdateProgress(idx+1,MV.imgPages.length);
-}
-
-window.mvImgPrev=function(){ _mvGoToImgPage(MV.imgCurrentPage-1); };
-window.mvImgNext=function(){ _mvGoToImgPage(MV.imgCurrentPage+1); };
-
-window.mvSetImgMode=function(chip,mode){
-  MV.imgMode=mode;
-  document.querySelectorAll('#mv-img-mode-controls .mv-sp-chip').forEach(function(c){ c.classList.remove('active'); });
-  chip.classList.add('active');
-  var container=G('mv-images-container');
-  if(mode==='paged'){
-    container.classList.add('paged-mode'); G('mv-paged-nav').classList.add('show');
-    G('mv-page-controls').style.display='none'; _mvGoToImgPage(MV.imgCurrentPage);
-  } else {
-    container.classList.remove('paged-mode'); G('mv-paged-nav').classList.remove('show');
-    G('mv-page-controls').style.display='flex';
-    container.querySelectorAll('.mv-manga-img-wrap').forEach(function(p){ p.classList.remove('mv-active-page'); });
-  }
-};
-
-function _mvLoadChapter(idx,baseOpts){
-  var ch=MV.chapters[idx]; if(!ch) return;
-  MV.chapterIdx=idx;
-  var lbl=G('mv-ch-lbl'); if(lbl) lbl.textContent=ch.title||('الفصل '+(idx+1));
-  var prev=G('mv-ch-prev-btn'); if(prev) prev.disabled=idx===0;
-  var next=G('mv-ch-next-btn'); if(next) next.disabled=idx===MV.chapters.length-1;
-  G('mv-chapter-nav').classList.toggle('show',MV.chapters.length>1);
-  if(ch.pages&&ch.pages.length) _mvStartMode('images',{pages:ch.pages});
-  else if(ch.fileUrl) _mvStartMode('pdf',{pdfUrl:ch.fileUrl});
-  else if(ch.novelContent) _mvStartMode('novel',{novelText:ch.novelContent});
-}
-
-window.mvPrevChapter=function(){ if(MV.chapterIdx>0) _mvLoadChapter(MV.chapterIdx-1,{}); };
-window.mvNextChapter=function(){ if(MV.chapterIdx<MV.chapters.length-1) _mvLoadChapter(MV.chapterIdx+1,{}); };
-
-function _mvUpdateProgress(current,total){
-  var pct=total>1?Math.round(((current-1)/(total-1))*100):100;
-  var pb=G('mv-progress-bar'); if(pb) pb.style.width=pct+'%';
-  if(MV.onProgress) MV.onProgress(pct);
-}
-
-window.mvOnBodyScroll=function(){
-  var body=G('mv-reader-body');
-  var total=body.scrollHeight-body.clientHeight;
-  if(total<=0) return;
-  var pct=Math.round((body.scrollTop/total)*100);
-  var pb=G('mv-progress-bar'); if(pb) pb.style.width=pct+'%';
-  if(MV.onProgress) MV.onProgress(pct);
-  if(MV.mode==='pdf'&&MV.pdfDoc){
-    G('mv-pdf-container').querySelectorAll('.mv-pdf-page-wrap').forEach(function(wrap){
-      var rect=wrap.getBoundingClientRect();
-      if(rect.top>=0&&rect.top<window.innerHeight*0.5){
-        var n=parseInt(wrap.dataset.page);
-        if(n!==MV.pdfCurrentPage) _mvUpdatePageUI(n);
-      }
-    });
-  }
-};
-
-function _mvCheckResume(){ if(MV.savedPct>2){ var t=G('mv-resume-toast'); if(t) t.classList.add('show'); } }
-window.mvDoResume=function(){
-  var t=G('mv-resume-toast'); if(t) t.classList.remove('show');
-  var body=G('mv-reader-body');
-  var total=body.scrollHeight-body.clientHeight;
-  body.scrollTo({top:(MV.savedPct/100)*total,behavior:'smooth'});
-};
-
-window.mvSetTheme=function(theme){
-  MV.theme=theme;
-  var shell=G('mv-reader-shell');
-  shell.removeAttribute('data-theme');
-  if(theme!=='dark') shell.setAttribute('data-theme',theme);
-  document.querySelectorAll('.mv-theme-chip').forEach(function(c){ c.classList.toggle('active',c.dataset.theme===theme); });
-  _mvSaveSettings();
-};
-
-window.mvChangeFontSize=function(delta){
-  MV.fontSize=Math.max(14,Math.min(MV.fontSize+delta,28));
-  G('mv-reader-shell').style.setProperty('--mv-font-size',MV.fontSize+'px');
-  var fv=G('mv-fs-val'); if(fv) fv.textContent=MV.fontSize;
-  _mvSaveSettings();
-};
-
-window.mvSetLineH=function(chip,val){
-  MV.lineHeight=parseFloat(val);
-  G('mv-reader-shell').style.setProperty('--mv-line-height',val);
-  document.querySelectorAll('#mv-settings-panel .mv-sp-chip').forEach(function(c){
-    if(c.getAttribute('onclick')&&c.getAttribute('onclick').indexOf('mvSetLineH')!==-1) c.classList.remove('active');
-  });
-  chip.classList.add('active');
-  _mvSaveSettings();
-};
-
-window.mvSetFitMode=function(chip,mode){
-  MV.pdfFitMode=mode;
-  document.querySelectorAll('#mv-pdf-fit-controls .mv-sp-chip').forEach(function(c){ c.classList.remove('active'); });
-  chip.classList.add('active');
-  if(mode==='width') mvChangeZoom(0);
-  else if(mode==='page'&&MV.pdfDoc){
-    MV.pdfDoc.getPage(1).then(function(page){
-      var vp=page.getViewport({scale:1});
-      var h=G('mv-reader-body').clientHeight-80;
-      MV.pdfZoom=h/vp.height;
-      var zl=G('mv-zoom-lbl'); if(zl) zl.textContent=Math.round(MV.pdfZoom*100)+'%';
-      G('mv-pdf-container').querySelectorAll('.mv-pdf-page-wrap').forEach(async function(wrap){
-        await _mvRenderPDFPage(parseInt(wrap.dataset.page),wrap.querySelector('canvas'));
-      });
-    });
-  }
-};
-
-function _mvSaveSettings(){ try{ localStorage.setItem('mv_reader2_settings',JSON.stringify({theme:MV.theme,fontSize:MV.fontSize,lineHeight:MV.lineHeight})); }catch(e){} }
-function _mvLoadSettings(){
-  try{
-    var s=JSON.parse(localStorage.getItem('mv_reader2_settings')||'{}');
-    if(s.theme) mvSetTheme(s.theme);
-    if(s.fontSize){ MV.fontSize=s.fontSize; G('mv-reader-shell').style.setProperty('--mv-font-size',s.fontSize+'px'); var fv=G('mv-fs-val'); if(fv) fv.textContent=s.fontSize; }
-    if(s.lineHeight){ MV.lineHeight=s.lineHeight; G('mv-reader-shell').style.setProperty('--mv-line-height',s.lineHeight); }
-  }catch(e){}
-}
-
-window.mvToggleFullscreen=function(){ if(!document.fullscreenElement) document.documentElement.requestFullscreen().catch(function(){}); else document.exitFullscreen().catch(function(){}); };
-window.mvToggleSettings=function(){ var p=G('mv-settings-panel'); if(p) p.classList.toggle('open'); };
-document.addEventListener('click',function(e){
-  var panel=G('mv-settings-panel');
-  if(panel&&!panel.contains(e.target)&&!e.target.closest('[onclick*="mvToggleSettings"]')) panel.classList.remove('open');
-});
-
-window.mvCloseReader=function(){
-  var shell=G('mv-reader-shell'); if(shell) shell.classList.remove('open');
-  var toast=G('mv-resume-toast'); if(toast) toast.classList.remove('show');
-  document.body.style.overflow='';
-  MV.pdfDoc=null; MV.pdfTotalPages=0; MV.pdfCurrentPage=1;
-  if(MV.onClose) MV.onClose();
-};
-
-function _mvShowError(msg){
-  var loading=G('mv-reader-loading');
-  if(loading) loading.innerHTML='<div style="text-align:center;color:rgba(232,25,44,.8)"><div style="font-size:2.5rem;margin-bottom:.8rem">⚠️</div><div style="font-size:.95rem;font-weight:700">'+msg+'</div></div>';
-}
-
-(function(){
-  var sx=0,sy=0;
-  var body=G('mv-reader-body');
-  if(body){
-    body.addEventListener('touchstart',function(e){ sx=e.touches[0].clientX; sy=e.touches[0].clientY; },{passive:true});
-    body.addEventListener('touchend',function(e){
-      if(MV.mode!=='images'||MV.imgMode!=='paged') return;
-      var dx=e.changedTouches[0].clientX-sx; var dy=e.changedTouches[0].clientY-sy;
-      if(Math.abs(dx)<Math.abs(dy)*0.8||Math.abs(dx)<40) return;
-      if(dx<0) mvImgNext(); else mvImgPrev();
-    },{passive:true});
-  }
-  document.addEventListener('keydown',function(e){
-    var shell=G('mv-reader-shell');
-    if(!shell||!shell.classList.contains('open')) return;
-    if(e.key==='ArrowRight'||e.key==='ArrowDown') mvNextPage();
-    if(e.key==='ArrowLeft'||e.key==='ArrowUp') mvPrevPage();
-    if(e.key==='Escape') mvCloseReader();
-  });
-})();
-
-// ════════════════════════════════════
-// إعادة توجيه الدوال القديمة للجديد
-// ════════════════════════════════════
-
-window.openPdfViewer = async function(src,title,w){
-  if(!src){ if(typeof toast==='function') toast('❌ لا يوجد ملف','e'); return; }
-  var savedPct=0;
-  if(window.CU&&w&&w.id){
-    try{
-      var db=window._fb_db,_doc=window._fb_doc,_getDoc=window._fb_getDoc;
-      if(db&&_doc&&_getDoc){
-        var snap=await _getDoc(_doc(db,'readProgress',window.CU.uid+'_'+w.id));
-        if(snap.exists()) savedPct=snap.data().scrollPct||0;
-      }
-    }catch(e){}
-  } else if(w&&w.id){ try{ savedPct=parseFloat(localStorage.getItem('rp_'+w.id)||'0'); }catch(e){} }
-  window.MangaReaderOpen({
-    mode:'pdf', pdfUrl:src, title:title||(w&&w.title)||'PDF',
-    workId:w&&w.id, savedPct:savedPct,
-    onClose:function(){},
-    onProgress:function(pct){ _mvSaveReadProgress(w,pct); }
-  });
-};
-
-window.openReader = async function(w){
-  if(!w||!w.pages||!w.pages.length){ if(typeof toast==='function') toast('❌ لا توجد صفحات','e'); return; }
-  var savedPct=0;
-  if(window.CU&&w.id){
-    try{
-      var db=window._fb_db,_doc=window._fb_doc,_getDoc=window._fb_getDoc;
-      if(db&&_doc&&_getDoc){
-        var snap=await _getDoc(_doc(db,'readProgress',window.CU.uid+'_'+w.id));
-        if(snap.exists()) savedPct=snap.data().scrollPct||0;
-      }
-    }catch(e){}
-  } else if(w.id){ try{ savedPct=parseFloat(localStorage.getItem('rp_'+w.id)||'0'); }catch(e){} }
-  window.MangaReaderOpen({
-    mode:'images', pages:w.pages, title:w.title||'مانجا',
-    workId:w.id, savedPct:savedPct,
-    onClose:function(){},
-    onProgress:function(pct){ _mvSaveReadProgress(w,pct); }
-  });
-};
-
-function _mvSaveReadProgress(w,pct){
-  if(!w||!w.id) return;
-  if(window.CU){
-    try{
-      var db=window._fb_db,_doc=window._fb_doc,_setDoc=window._fb_setDoc,_ts=window._fb_serverTimestamp;
-      if(db&&_doc&&_setDoc&&_ts){
-        _setDoc(_doc(db,'readProgress',window.CU.uid+'_'+w.id),{
-          uid:window.CU.uid,workId:w.id,workTitle:w.title||'',
-          coverUrl:w.coverUrl||'',workType:w.type||'',
-          scrollPct:pct,updatedAt:_ts()
-        },{merge:true}).catch(function(){});
-      }
-    }catch(e){}
-  } else { try{ localStorage.setItem('rp_'+w.id,pct); }catch(e){} }
-}
-
-})();
-</script>
 
 <script type="module">
 import { getFirestore, doc, getDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
@@ -8760,4 +7513,361 @@ try{
   window._fb_serverTimestamp=serverTimestamp;
 }catch(e){}
 </script>
-<script src="mv-reader.js" defer></script>
+<!-- ═══ القارئ الموحّد MVReader v2 (مدمج مباشرة) ═══ -->
+<script>
+/* MVReader v2 — القارئ الموحّد لـ MangaVerse
+   مانجا (عمودي/صفحات) • PDF • روايات (+قراءة صوتية TTS) • صوت
+   ملف واحد بلا اعتمادات، معزول بـ Shadow DOM، مدمج مباشرة في الصفحة. */
+(()=>{
+if(window.MVReader&&window.MVReader.v>=2)return;
+const PDFJS='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/',PDFCDN='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/';
+const LS={g(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},s(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const P=Object.assign({t:'dark',fs:20,lh:2,ff:'Tajawal',im:'scroll',w:820,pz:1,sp:1},LS.g('mvr_p',{}));
+const fix=u=>u&&u.includes('raw.githubusercontent.com')?u.replace('raw.githubusercontent.com','cdn.jsdelivr.net/gh').replace('/main/','@main/').replace('/master/','@master/'):u;
+const h=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const AUD=/\.(mp3|ogg|wav|m4a|aac)(\?|$)/i;
+const I={x:'<path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none"/>',
+list:'<path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h12v2H3z"/>',aa:'<path d="M9 4 3 20h2.4l1.4-4h6.4l1.4 4H17L11 4zm-1.5 10 2.5-7 2.5 7zM18 10c-1.7 0-3 .9-3.2 2.4h1.8c.1-.5.6-.8 1.3-.8.8 0 1.2.4 1.2 1v.3l-1.9.3c-1.4.2-2.4.8-2.4 2.1 0 1.2 1 2 2.3 2 .9 0 1.6-.4 2-1V18H21v-4.4c0-2.2-1.2-3.6-3-3.6zm.5 6.4c-.7 0-1.1-.3-1.1-.8 0-.6.5-.9 1.3-1l1.3-.2v.4c0 .9-.7 1.6-1.5 1.6z"/>',
+hp:'<path d="M12 3a9 9 0 0 0-9 9v7a2 2 0 0 0 2 2h2v-8H5v-1a7 7 0 0 1 14 0v1h-2v8h2a2 2 0 0 0 2-2v-7a9 9 0 0 0-9-9z"/>',
+play:'<path d="M8 5v14l11-7z"/>',pause:'<path d="M6 5h4v14H6zm8 0h4v14h-4z"/>',
+prev:'<path d="M9 5l7 7-7 7" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+next:'<path d="M15 5l-7 7 7 7" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+b15:'<path d="M12 5V2L7 6l5 4V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/>',f15:'<path d="M12 5V2l5 4-5 4V7a6 6 0 1 0 6 6h2a8 8 0 1 1-8-8z"/>',
+stop:'<path d="M6 6h12v12H6z"/>'};
+const sv=(n,x)=>`<svg viewBox="0 0 24 24" ${x||''}>${I[n]}</svg>`;
+const CSS=`:host{all:initial}*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}[hidden]{display:none!important}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+.r{--bg:#0d0a14;--fg:#efeaf6;--mut:#9a92ad;--card:#18131f;--line:#2b2336;--ac:#f5a623;--ac2:#ff5e7e;position:fixed;inset:0;background:var(--bg);color:var(--fg);font:15px/1.5 Tajawal,system-ui,sans-serif;direction:rtl;overflow:hidden;opacity:0;transition:opacity .25s}
+.r.on{opacity:1}.r[data-t=sepia]{--bg:#f0e4cb;--fg:#3a2e1c;--mut:#8b7655;--card:#e7d9ba;--line:#d3c19a;--ac:#b4540c;--ac2:#a3223b}
+.r[data-t=light]{--bg:#fbfaf8;--fg:#1a1722;--mut:#6c667a;--card:#fff;--line:#e4e0ea;--ac:#d9480f;--ac2:#c2255c}
+.pbar{position:absolute;top:0;inset-inline:0;height:3px;z-index:30}.pbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--ac),var(--ac2));transition:width .2s}
+.bar{position:absolute;inset-inline:0;z-index:20;display:flex;align-items:center;gap:6px;padding:8px 10px;background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);transition:transform .3s}
+.top{top:0;padding-top:max(8px,env(safe-area-inset-top));border-bottom:1px solid var(--line)}
+.bot{bottom:0;padding-bottom:max(10px,env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.r.hide .top{transform:translateY(-105%)}.r.hide .bot{transform:translateY(105%)}.r.hide .dock{bottom:16px}
+.ib{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:none}.ib:hover{background:var(--card)}.ib:disabled{opacity:.3;cursor:default}.ib:focus-visible,.chip:focus-visible,.ci:focus-visible{outline:2px solid var(--ac)}
+.ib svg{width:22px;height:22px;fill:currentColor}
+.ttl{flex:1;min-width:0}.ttl b{display:block;font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ttl small{color:var(--mut);font-size:12px}
+.stage{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;padding:60px 0 74px;overscroll-behavior:contain}
+.strip{margin:auto}.pi{min-height:60vh;background:var(--card)}.pi.ok{min-height:0;background:none}.pi img{display:block;width:100%;user-select:none;-webkit-user-drag:none}
+.pv{position:absolute;inset:0;overflow:auto;display:grid;place-items:center}.pv img{max-width:100%;max-height:100%;object-fit:contain;user-select:none}.pv.z{place-items:start}.pv.z img{max-width:none;max-height:none;width:230%}
+.pdfw{margin:auto;padding:0 8px}.pp{margin:8px auto;background:#fff;box-shadow:0 2px 16px #0007}.pp canvas{display:block;width:100%;height:100%}
+.nv{max-width:700px;margin:auto;padding:14px 22px 48px;font-family:var(--ff),'Noto Naskh Arabic',serif;font-size:var(--fs);line-height:var(--lh);text-align:justify}
+.nv h2{font-size:1.3em;text-align:center;margin:14px 0 30px;color:var(--ac);font-weight:800}.nv p{margin:0 0 1em;padding:2px 6px;border-radius:8px;transition:background .3s}.nv p.on{background:color-mix(in srgb,var(--ac) 24%,transparent)}
+.ap{max-width:420px;margin:auto;padding:16px 24px;display:flex;flex-direction:column;align-items:center;gap:18px;min-height:100%;justify-content:center}
+.cv{width:min(66vw,270px);aspect-ratio:1;border-radius:26px;background:linear-gradient(135deg,var(--ac),var(--ac2)) center/cover;box-shadow:0 22px 50px #0008}
+.ap h3{margin:0;text-align:center;font-size:19px;font-weight:800}.ap .tm{display:flex;width:100%;justify-content:space-between;font-size:12px;color:var(--mut);direction:ltr}
+.big{width:70px;height:70px;border-radius:50%;background:linear-gradient(135deg,var(--ac),var(--ac2));color:#1a0f00;display:grid;place-items:center;box-shadow:0 8px 24px color-mix(in srgb,var(--ac) 45%,transparent)}.big svg{width:30px;height:30px;fill:currentColor}
+.ctl{display:flex;align-items:center;gap:20px}.ctl .ib{width:48px;height:48px}.ctl .ib svg{width:28px;height:28px}
+.row{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap}
+.chip{padding:6px 14px;border-radius:99px;border:1px solid var(--line);background:var(--card);font-size:13px}.chip.on{background:var(--ac);color:#1a0f00;border-color:var(--ac);font-weight:700}
+input[type=range]{flex:1;accent-color:var(--ac);direction:ltr;height:28px;min-width:0}
+.lbl{font-size:12px;color:var(--mut);min-width:62px;text-align:center;direction:ltr}
+.drawer,.sheet{position:absolute;z-index:40;background:var(--card);border:1px solid var(--line);transition:transform .3s;box-shadow:0 10px 44px #000a}
+.drawer{top:0;bottom:0;right:0;width:min(86vw,340px);transform:translateX(105%);overflow:auto;padding:14px}.drawer.on{transform:none}
+.drawer h4{margin:6px 4px 12px;font-size:16px}.ci{display:flex;gap:10px;width:100%;text-align:right;padding:11px 12px;border-radius:12px;align-items:center}.ci:hover,.ci.on{background:var(--bg)}.ci.on{outline:1px solid var(--ac)}.ci small{margin-inline-start:auto;color:var(--mut)}
+.sheet{bottom:0;inset-inline:0;margin:auto;max-width:520px;border-radius:22px 22px 0 0;transform:translateY(105%);padding:18px 18px max(18px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:16px;max-height:76vh;overflow:auto}.sheet.on{transform:none}
+.sheet label{font-size:13px;color:var(--mut);display:block;margin-bottom:7px}.sheet .row{justify-content:flex-start}.sheet .rg{display:flex;align-items:center;gap:10px}
+.sw{width:42px;height:42px;border-radius:50%;border:2px solid var(--line)}.sw.on{border-color:var(--ac);box-shadow:0 0 0 2px var(--ac)}
+.scrim{position:absolute;inset:0;z-index:35;background:#0009;display:none}.scrim.on{display:block}
+.dock{position:absolute;z-index:25;bottom:80px;inset-inline:0;margin:auto;width:max-content;max-width:94vw;display:none;gap:6px;align-items:center;padding:6px 10px;border-radius:99px;background:var(--card);border:1px solid var(--line);box-shadow:0 8px 30px #0008;transition:bottom .3s}.dock.on{display:flex}
+.toast{position:absolute;z-index:60;top:74px;inset-inline:0;margin:auto;width:max-content;max-width:88vw;padding:9px 16px;border-radius:12px;background:var(--fg);color:var(--bg);font-size:13px;opacity:0;pointer-events:none;transition:opacity .25s}.toast.on{opacity:1}
+.ld{position:absolute;inset:0;display:none;place-items:center;z-index:10;color:var(--mut);text-align:center;pointer-events:none}.ld.on{display:grid}.ld a{pointer-events:auto;color:var(--ac)}
+.sp{width:34px;height:34px;border:3px solid var(--line);border-top-color:var(--ac);border-radius:50%;animation:s 1s linear infinite;margin:0 auto 10px}@keyframes s{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}`;
+const TPL=`<style>${CSS}</style><div class="r" data-t="${P.t}"><div class="pbar"><i></i></div>
+<header class="bar top"><button class="ib" data-a="close" aria-label="إغلاق">${sv('x')}</button><div class="ttl"><b></b><small></small></div>
+<button class="ib" data-a="tts" aria-label="استماع" hidden>${sv('hp')}</button><button class="ib" data-a="ch" aria-label="الفصول" hidden>${sv('list')}</button><button class="ib" data-a="set" aria-label="الإعدادات">${sv('aa')}</button></header>
+<main class="stage"></main><div class="ld"><div><div class="sp"></div><span></span></div></div>
+<div class="dock"><button class="ib" data-a="dpp">${sv('pause')}</button><button class="chip" data-a="dsp"></button><button class="ib" data-a="dstop">${sv('stop')}</button></div>
+<footer class="bar bot"><button class="ib" data-a="prev" aria-label="الفصل السابق">${sv('prev')}</button><span class="lbl"></span><input type="range" min="0" max="1000" value="0" aria-label="التقدم"><button class="ib" data-a="next" aria-label="الفصل التالي">${sv('next')}</button></footer>
+<div class="scrim" data-a="scrim"></div><aside class="drawer"></aside><section class="sheet"></section><div class="toast"></div></div>`;
+let host,root,R,stage,fill,seekEl,lblEl,ttlEl,subEl,drawer,sheet,toastEl,dock,ld,S=null,fontsOk=0,prevOv='',skipPop=0;
+const $=s=>root.querySelector(s);
+function build(){
+ host=h('div');host.id='mvr-host';host.style.cssText='position:fixed;inset:0;z-index:2147483000;display:none';
+ root=host.attachShadow({mode:'open'});root.innerHTML=TPL;
+ R=$('.r');stage=$('.stage');fill=$('.pbar i');seekEl=$('input');lblEl=$('.lbl');ttlEl=$('.ttl b');subEl=$('.ttl small');drawer=$('.drawer');sheet=$('.sheet');toastEl=$('.toast');dock=$('.dock');ld=$('.ld');
+ R.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)act(b.dataset.a,b)});
+ sheet.addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(b)setP(b.dataset.k,b.dataset.v)});
+ sheet.addEventListener('input',e=>{const b=e.target;if(b.dataset.k)setP(b.dataset.k,b.value,1)});
+ seekEl.addEventListener('input',()=>S&&S.seek&&S.seek(+seekEl.value/1000));
+ document.body.appendChild(host);
+ document.addEventListener('keydown',key);
+ addEventListener('popstate',()=>{if(skipPop){skipPop=0;return}if(S)close(1)});
+}
+function toast(t){toastEl.textContent=t;toastEl.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>toastEl.classList.remove('on'),2200)}
+function loading(on,t,link){ld.classList.toggle('on',!!on);ld.querySelector('span').innerHTML=t?esc(t)+(link?` <br><a href="${esc(link)}" target="_blank" rel="noopener">فتح الملف في تبويب جديد</a>`:''):''}
+/* ───────── الفتح والإغلاق ───────── */
+function open(o){
+ o=o||{};if(!host)build();if(S)close(1,1);
+ const chs=o.chapters&&o.chapters.length?o.chapters:null;
+ S={o,chs,ci:Math.min(o.chapterIdx||0,chs?chs.length-1:0),pct:0,key:o.workId||o.title||'x',tok:0,tmr:[]};
+ fonts();prevOv=document.body.style.overflow;document.body.style.overflow='hidden';
+ host.style.display='block';R.classList.remove('hide');requestAnimationFrame(()=>R.classList.add('on'));
+ try{history.pushState({mvr:1},'')}catch(e){}
+ $('[data-a=ch]').hidden=!chs||chs.length<2;load();return S;
+}
+function close(fromPop,silent){
+ if(!S)return;stop();LS.s(pk(),S.pct);const o=S.o;S=null;
+ R.classList.remove('on');panel(0);host.style.display='none';stage.innerHTML='';document.body.style.overflow=prevOv;
+ if(!fromPop&&history.state&&history.state.mvr){skipPop=1;history.back()}
+ if(!silent&&o.onClose)try{o.onClose()}catch(e){}
+}
+function fonts(){if(fontsOk)return;fontsOk=1;const l=h('link');l.rel='stylesheet';l.href='https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&family=Amiri:wght@400;700&family=Noto+Naskh+Arabic:wght@400;600&display=swap';document.head.appendChild(l)}
+const pk=()=>'mvr_'+S.key+'_'+S.ci;
+const cur=()=>S.chs?S.chs[S.ci]||{}:S.o;
+function modeOf(c){
+ if(c.mode)return c.mode;if(c.pages&&c.pages.length)return'images';
+ if(c.novelText||c.novelContent||c.content)return'novel';
+ const u=c.pdfUrl||c.fileUrl;if(u)return AUD.test(u)?'audio':'pdf';return c.audioUrl?'audio':'none';
+}
+function stop(){
+ if(!S)return;S.tok++;stopTTS(1);
+ if(S.au){S.au.pause();S.au.removeAttribute('src');S.au.load();S.au=null}
+ S.tmr.forEach(clearTimeout);S.tmr=[];clearTimeout(S.pt);if(S.io)S.io.disconnect();S.io=null;stage.onscroll=stage.onclick=null;stage.ontouchstart=stage.ontouchend=null;
+ if('mediaSession'in navigator)try{navigator.mediaSession.metadata=null}catch(e){}
+}
+/* ───────── تحميل المحتوى ───────── */
+function load(){
+ stop();const c=cur(),m=modeOf(c);S.m=m;S.seek=null;S.step=null;S.pct=0;
+ stage.innerHTML='';stage.scrollTop=0;loading(0);dock.classList.remove('on');
+ let p=LS.g(pk(),null);if(p==null)p=(!S.chs||S.o.savedPct&&S.ci===(S.o.chapterIdx||0))?(+S.o.savedPct||0):0;
+ stage.style.overflowY=m==='images'&&P.im!=='scroll'?'hidden':'auto';
+ stage.onclick=()=>m!=='audio'&&R.classList.toggle('hide');
+ const t=c.title&&S.chs?c.title:S.o.title||c.title||'';ttlEl.textContent=t;
+ subEl.textContent=({images:'مانجا',pdf:'ملف PDF',novel:'رواية',audio:'كتاب صوتي'})[m]||'';
+ if(S.chs)subEl.textContent+=` • الفصل ${S.ci+1} من ${S.chs.length}`;
+ $('[data-a=tts]').hidden=m!=='novel';
+ $('footer').style.display=m==='audio'?'none':'';
+ $('[data-a=prev]').hidden=$('[data-a=next]').hidden=!S.chs||S.chs.length<2;
+ $('[data-a=prev]').disabled=S.ci<=0;$('[data-a=next]').disabled=!S.chs||S.ci>=S.chs.length-1;
+ R.classList.remove('hide');prog(0,1);
+ try{S.o.onChapter&&S.chs&&S.o.onChapter(S.ci)}catch(e){}
+ ({images:imgs,pdf:pdf,novel:novel,audio:audio})[m]?({images:imgs,pdf:pdf,novel:novel,audio:audio})[m](c,p):loading(1,'لا يوجد محتوى لهذا العمل بعد.');
+ if(p>3&&m!=='audio')toast('تم استئناف القراءة من حيث توقفت');
+}
+function prog(p,quiet){
+ S.pct=Math.max(0,Math.min(100,p||0));fill.style.width=S.pct+'%';seekEl.value=S.pct*10;
+ if(quiet)return;clearTimeout(S.pt);
+ S.pt=setTimeout(()=>{if(!S)return;LS.s(pk(),S.pct);try{S.o.onProgress&&S.o.onProgress(S.pct,S.ci)}catch(e){}},800);
+}
+const lbl=t=>lblEl.textContent=t;
+function scrollProg(label){
+ stage.onscroll=()=>{const m=stage.scrollHeight-stage.clientHeight;prog(m>0?stage.scrollTop/m*100:100);label&&label(S.pct)};
+ S.seek=v=>{stage.scrollTop=v*(stage.scrollHeight-stage.clientHeight)};
+}
+function restore(p){if(p<=0)return;const go=()=>{const m=stage.scrollHeight-stage.clientHeight;if(m>0)stage.scrollTop=p/100*m};[150,700,1600].forEach(d=>S.tmr.push(setTimeout(go,d)))}
+/* ── مانجا ── */
+function imgs(c,p){
+ const pg=(c.pages||[]).map(fix),n=pg.length;
+ if(P.im==='scroll'){
+  const w=h('div','strip');w.style.maxWidth=P.w+'px';
+  pg.forEach((u,i)=>{const d=h('div','pi'),im=new Image();im.alt='صفحة '+(i+1);im.draggable=false;im.loading=i<3?'eager':'lazy';im.decoding='async';
+   im.onload=()=>d.classList.add('ok');im.onerror=()=>{d.classList.add('ok');d.style.minHeight='120px'};im.src=u;im.oncontextmenu=e=>e.preventDefault();d.appendChild(im);w.appendChild(d)});
+  stage.appendChild(w);scrollProg(q=>lbl(`${Math.round(q/100*(n-1))+1} / ${n}`));lbl(`1 / ${n}`);restore(p);return;
+ }
+ let i=Math.round(p/100*(n-1))||0;const v=h('div','pv'),im=new Image();im.draggable=false;v.appendChild(im);stage.appendChild(v);
+ const show=k=>{i=Math.max(0,Math.min(n-1,k));im.src=pg[i];v.scrollTop=v.scrollLeft=0;[1,2].forEach(d=>{if(pg[i+d])(new Image()).src=pg[i+d]});prog(n>1?i/(n-1)*100:100);lbl(`${i+1} / ${n}`)};
+ const step=d=>{if(i+d>=n){if(!chap(1))toast('وصلت إلى آخر صفحة')}else if(i+d<0){if(!chap(-1))toast('هذه أول صفحة')}else show(i+d)};
+ const rtl=P.im==='rtl';S.step=step;S.seek=x=>show(Math.round(x*(n-1)));show(i);
+ stage.onclick=e=>{const x=e.clientX/innerWidth,l=x<.3,r=x>.7;if(!l&&!r)return R.classList.toggle('hide');step((rtl?l:r)?1:-1)};
+ v.ondblclick=()=>v.classList.toggle('z');let tx=0;
+ stage.ontouchstart=e=>{tx=e.touches[0].clientX};stage.ontouchend=e=>{if(v.classList.contains('z'))return;const d=e.changedTouches[0].clientX-tx;if(Math.abs(d)>60)step((rtl?d>0:d<0)?1:-1)};
+}
+/* ── PDF ── */
+async function pdf(c,p){
+ const t=S.tok,raw=c.pdfUrl||c.fileUrl,isB64=/^data:/i.test(raw)||/^JVBERi/.test(raw),url=isB64?'':fix(raw);loading(1,'جاري تحميل الملف…');
+ try{
+  if(!window.pdfjsLib)await new Promise((a,b)=>{const s=document.createElement('script');s.src=PDFJS+'pdf.min.js';s.onload=a;s.onerror=b;document.head.appendChild(s)});
+  pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+'pdf.worker.min.js';
+  const src=isB64?{data:Uint8Array.from(atob(raw.replace(/^data:[^,]*,/,'').replace(/\s/g,'')),ch=>ch.charCodeAt(0))}:{url},d=await pdfjsLib.getDocument(Object.assign(src,{cMapUrl:PDFCDN+'cmaps/',cMapPacked:true,standardFontDataUrl:PDFCDN+'standard_fonts/'})).promise;
+  if(t!==S.tok)return;const n=d.numPages,p1=await d.getPage(1),v1=p1.getViewport({scale:1});
+  const W=Math.min(stage.clientWidth-16,900)*P.pz,w=h('div','pdfw');w.style.width=(W+16)+'px';
+  const io=S.io=new IntersectionObserver(es=>es.forEach(async en=>{
+   if(!en.isIntersecting)return;const el=en.target;io.unobserve(el);
+   const pg=await d.getPage(+el.dataset.n);if(t!==S.tok)return;const sc=W/pg.getViewport({scale:1}).width,dpr=Math.min(devicePixelRatio||1,2.5),vp=pg.getViewport({scale:sc*dpr});
+   const cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;el.style.height=vp.height/dpr+'px';el.appendChild(cv);
+   pg.render({canvasContext:cv.getContext('2d'),viewport:vp});
+  }),{root:stage,rootMargin:'900px 0px'});
+  for(let i=1;i<=n;i++){const e=h('div','pp');e.dataset.n=i;e.style.width=W+'px';e.style.height=W*v1.height/v1.width+'px';w.appendChild(e);io.observe(e)}
+  stage.appendChild(w);loading(0);scrollProg(q=>lbl(`${Math.round(q/100*(n-1))+1} / ${n}`));lbl(`1 / ${n}`);restore(p);
+ }catch(e){if(t===S.tok)loading(1,'تعذّر تحميل الملف (قد يكون السبب CORS أو رابط غير صالح).',url)}
+}
+/* ── رواية ── */
+function novel(c,p){
+ const txt=String(c.novelText||c.novelContent||c.content||''),a=h('article','nv');
+ const title=S.chs&&c.title?c.title:'';if(title)a.appendChild(h('h2','',title));
+ txt.split(/\n+/).map(s=>s.trim()).filter(Boolean).forEach(s=>a.appendChild(h('p','',s)));
+ stage.appendChild(a);S.paras=[...a.querySelectorAll('p')];typo();
+ scrollProg(q=>lbl(Math.round(q)+'%'));lbl('0%');restore(p);
+ stage.onclick=()=>R.classList.toggle('hide');
+}
+const typo=()=>{const a=stage.querySelector('.nv');if(a){a.style.setProperty('--fs',P.fs+'px');a.style.setProperty('--lh',P.lh);a.style.setProperty('--ff',P.ff)}};
+/* ── قراءة صوتية للنص (TTS) ── */
+function tts(){
+ if(!('speechSynthesis'in window))return toast('متصفحك لا يدعم القراءة الصوتية');
+ if(S.tts)return stopTTS();
+ const top=stage.scrollTop;let k=S.paras.findIndex(p=>p.offsetTop+p.offsetHeight>top+70);S.ti=Math.max(0,k);S.tts=1;S.pz=0;dock.classList.add('on');dockUI();speak();
+}
+function speak(){
+ if(!S||!S.tts)return;const p=S.paras[S.ti];if(!p)return stopTTS();
+ S.paras.forEach(x=>x.classList.remove('on'));p.classList.add('on');
+ stage.scrollTo({top:p.offsetTop-stage.clientHeight/3,behavior:'smooth'});
+ const id=S.sid=(S.sid||0)+1,u=new SpeechSynthesisUtterance(p.textContent);u.lang='ar-SA';u.rate=P.sp;
+ const v=speechSynthesis.getVoices().find(v=>/^ar/i.test(v.lang));if(v)u.voice=v;
+ u.onend=()=>{if(S&&S.tts&&S.sid===id&&!S.pz){S.ti++;speak()}};
+ speechSynthesis.cancel();speechSynthesis.speak(u);
+}
+function stopTTS(quiet){
+ if(!S)return;S.tts=0;S.sid=(S.sid||0)+1;try{speechSynthesis.cancel()}catch(e){}
+ (S.paras||[]).forEach(x=>x.classList.remove('on'));if(!quiet)dock.classList.remove('on');
+}
+function dockUI(){$('[data-a=dpp]').innerHTML=sv(S.pz?'play':'pause');$('[data-a=dsp]').textContent='×'+P.sp}
+/* ── صوت ── */
+function audio(c,p){
+ const src=fix(c.audioUrl||c.fileUrl||c.pdfUrl),a=S.au=new Audio();a.preload='metadata';a.src=src;a.playbackRate=P.sp;
+ const w=h('div','ap'),cover=c.cover||S.o.cover||'';
+ w.innerHTML=`<div class="cv"${cover?` style="background-image:url('${esc(cover).replace(/'/g,'%27')}')"`:''}></div><h3>${esc(S.o.title||c.title||'')}</h3>
+ <input type="range" min="0" max="1000" value="0" style="width:100%"><div class="tm"><span class="t1">0:00</span><span class="t2">0:00</span></div>
+ <div class="ctl"><button class="ib" data-a="a-15" aria-label="رجوع 15 ثانية">${sv('f15')}</button><button class="big" data-a="a-pp" aria-label="تشغيل">${sv('play')}</button><button class="ib" data-a="a+15" aria-label="تقدّم 15 ثانية">${sv('b15')}</button></div>
+ <div class="row"><button class="chip" data-a="a-sp">×${P.sp}</button><button class="chip" data-a="a-sl">مؤقّت النوم</button></div>`;
+ stage.appendChild(w);const rg=w.querySelector('input'),pp=w.querySelector('.big'),t1=w.querySelector('.t1'),t2=w.querySelector('.t2'),sp=w.querySelector('[data-a=a-sp]'),sl=w.querySelector('[data-a=a-sl]');
+ const f=s=>{s=Math.max(0,s|0);return(s/60|0)+':'+String(s%60).padStart(2,'0')};
+ S.ap={a,pp,sp,sl,rg};
+ a.onloadedmetadata=()=>{t2.textContent=f(a.duration);if(p>1&&p<99)a.currentTime=p/100*a.duration;sess(c)};
+ a.ontimeupdate=()=>{if(!a.duration)return;t1.textContent=f(a.currentTime);rg.value=a.currentTime/a.duration*1000;prog(a.currentTime/a.duration*100)};
+ a.onplay=()=>pp.innerHTML=sv('pause');a.onpause=()=>pp.innerHTML=sv('play');
+ a.onended=()=>{if(S.sleepEnd)return;if(!chap(1))toast('انتهى التسجيل')};
+ a.onerror=()=>loading(1,'تعذّر تشغيل الملف الصوتي.',src);
+ rg.oninput=()=>{if(a.duration)a.currentTime=rg.value/1000*a.duration};
+}
+function sess(c){
+ if(!('mediaSession'in navigator))return;try{const a=S.ap.a;
+  navigator.mediaSession.metadata=new MediaMetadata({title:S.o.title||c.title||'',artist:'MangaVerse',artwork:(c.cover||S.o.cover)?[{src:c.cover||S.o.cover,sizes:'512x512'}]:[]});
+  navigator.mediaSession.setActionHandler('play',()=>a.play());navigator.mediaSession.setActionHandler('pause',()=>a.pause());
+  navigator.mediaSession.setActionHandler('seekbackward',()=>a.currentTime-=15);navigator.mediaSession.setActionHandler('seekforward',()=>a.currentTime+=15);
+ }catch(e){}
+}
+function sleep(){
+ const o=[0,15,30,60,-1],i=(o.indexOf(S.sleep||0)+1)%o.length,v=o[i];S.sleep=v;S.sleepEnd=v===-1;S.tmr.forEach(clearTimeout);S.tmr=[];
+ if(v>0)S.tmr.push(setTimeout(()=>{S.ap&&S.ap.a.pause();toast('أُوقف التشغيل (مؤقّت النوم)')},v*60000));
+ S.ap.sl.textContent=v===0?'مؤقّت النوم':v===-1?'عند نهاية التسجيل':'إيقاف بعد '+v+' د';S.ap.sl.classList.toggle('on',v!==0);
+}
+/* ───────── الفصول والإعدادات ───────── */
+function chap(d){
+ if(!S.chs)return false;const n=S.ci+d;if(n<0||n>=S.chs.length)return false;
+ LS.s(pk(),S.pct);S.ci=n;load();return true;
+}
+function panel(w){
+ drawer.classList.toggle('on',w==='ch');sheet.classList.toggle('on',w==='set');$('.scrim').classList.toggle('on',!!w);
+ if(w==='ch'){
+  drawer.innerHTML='<h4>الفصول</h4>'+S.chs.map((c,i)=>{const q=LS.g('mvr_'+S.key+'_'+i,0);
+   return`<button class="ci${i===S.ci?' on':''}" data-a="go" data-i="${i}"><span>${esc(c.title||'الفصل '+(i+1))}</span><small>${q>95?'✓ مكتمل':q>3?Math.round(q)+'%':''}</small></button>`}).join('');
+  const on=drawer.querySelector('.on');if(on)on.scrollIntoView({block:'center'});
+ }
+ if(w==='set')sheetUI();
+}
+function sheetUI(){
+ const ch=(k,v,t)=>`<button class="chip${P[k]==v?' on':''}" data-k="${k}" data-v="${v}">${t}</button>`;
+ const rg=(k,min,max,st,t)=>`<div class="rg"><span class="lbl">${t}</span><input type="range" min="${min}" max="${max}" step="${st}" value="${P[k]}" data-k="${k}"></div>`;
+ let x=`<div><label>المظهر</label><div class="row">${[['dark','#0d0a14'],['sepia','#f0e4cb'],['light','#fbfaf8']].map(([v,c])=>`<button class="sw${P.t===v?' on':''}" style="background:${c}" data-k="t" data-v="${v}" aria-label="${v}"></button>`).join('')}</div></div>`;
+ if(S.m==='images')x+=`<div><label>طريقة القراءة</label><div class="row">${ch('im','scroll','عمودي (ويبتون)')}${ch('im','rtl','صفحات ← يمين لليسار')}${ch('im','ltr','صفحات → يسار لليمين')}</div></div>`+(P.im==='scroll'?`<div><label>عرض الصفحة</label>${rg('w',420,1100,20,P.w+'px')}</div>`:'<div><label>تكبير الصفحة</label><div class="row"><span style="color:var(--mut);font-size:13px">انقر مرتين على الصفحة للتكبير، وانقر على الحافتين للتنقّل</span></div></div>');
+ if(S.m==='pdf')x+=`<div><label>التكبير</label><div class="row">${[.8,1,1.3,1.6].map(v=>ch('pz',v,Math.round(v*100)+'%')).join('')}</div></div>`;
+ if(S.m==='novel')x+=`<div><label>الخط</label><div class="row">${[['Tajawal','تجوال'],['Amiri','أميري'],['Noto Naskh Arabic','نسخ']].map(([v,t])=>ch('ff',v,t)).join('')}</div></div><div><label>حجم الخط</label>${rg('fs',14,34,1,P.fs+'px')}</div><div><label>تباعد الأسطر</label>${rg('lh',1.4,2.8,.1,P.lh)}</div><div><label>سرعة القراءة الصوتية</label><div class="row">${[.75,1,1.25,1.5].map(v=>ch('sp',v,'×'+v)).join('')}</div></div>`;
+ if(S.m==='audio')x+=`<div><label>سرعة التشغيل</label><div class="row">${[.75,1,1.25,1.5,2].map(v=>ch('sp',v,'×'+v)).join('')}</div></div>`;
+ sheet.innerHTML=x;
+}
+const RELOAD={im:1,w:1,pz:1};
+function setP(k,v,live){
+ P[k]=isNaN(v)||k==='ff'||k==='t'||k==='im'?v:+v;LS.s('mvr_p',P);R.dataset.t=P.t;
+ if(S.m==='novel')typo();
+ if(k==='sp'){if(S.ap)S.ap.a.playbackRate=P.sp;if(S.tts){dockUI();speak()}}
+ if(live){const l=sheet.querySelector(`[data-k=${k}]`).parentNode.querySelector('.lbl');if(l)l.textContent=k==='w'?P.w+'px':k==='fs'?P.fs+'px':P.lh;if(RELOAD[k]){clearTimeout(setP.t);setP.t=setTimeout(rl,350)}return}
+ if(RELOAD[k])rl();sheetUI();
+}
+function rl(){LS.s(pk(),S.pct);load()}
+/* ───────── الأحداث ───────── */
+function act(a,b){
+ const A=S&&S.ap;
+ switch(a){
+  case'close':return close();
+  case'scrim':return panel(0);
+  case'ch':return panel('ch');case'set':return panel('set');
+  case'go':panel(0);return(S.ci=+b.dataset.i,load());
+  case'prev':return chap(-1);case'next':return chap(1);
+  case'tts':return tts();
+  case'dpp':if(S.pz){S.pz=0;speak()}else{S.pz=1;speechSynthesis.cancel();S.sid++}return dockUI();
+  case'dsp':P.sp=P.sp>=1.5?.75:P.sp+.25;LS.s('mvr_p',P);dockUI();if(!S.pz)speak();return;
+  case'dstop':return stopTTS();
+  case'a-pp':return A.a.paused?A.a.play().catch(()=>toast('اضغط تشغيل مرة أخرى')):A.a.pause();
+  case'a-15':return A.a.currentTime-=15;case'a+15':return A.a.currentTime+=15;
+  case'a-sp':P.sp=P.sp>=2?.75:P.sp>=1.5?2:P.sp+.25;LS.s('mvr_p',P);A.a.playbackRate=P.sp;A.sp.textContent='×'+P.sp;return;
+  case'a-sl':return sleep();
+ }
+}
+function key(e){
+ if(!S)return;const k=e.key;
+ if(k==='Escape'){drawer.classList.contains('on')||sheet.classList.contains('on')?panel(0):close()}
+ else if(S.m==='images'&&S.step){const rtl=P.im==='rtl';if(k==='ArrowLeft')S.step(rtl?1:-1);else if(k==='ArrowRight')S.step(rtl?-1:1)}
+ else if(S.m==='audio'&&S.ap){if(k===' '){e.preventDefault();act('a-pp')}else if(k==='ArrowLeft')S.ap.a.currentTime+=15;else if(k==='ArrowRight')S.ap.a.currentTime-=15}
+}
+/* ───────── الواجهة العامة + التوافق مع المنصة الحالية ───────── */
+const API={v:2,open,close,isOpen:()=>!!S};
+window.MVReader=API;
+function hook(){
+ window.MangaReaderOpen=o=>open(o);
+ window.openNovelReader=async(w,chs,i)=>{
+  w=w||{};i=i||0;const sp=await window._mvLoadPct(w);
+  return open({mode:'novel',novelText:w.novelContent,title:w.title,workId:w.id,cover:w.coverUrl,savedPct:sp,chapters:chs&&chs.length?chs:null,chapterIdx:i,onProgress:p=>window._mvSaveReadProgress(w,p)});
+ };
+}
+hook();addEventListener('load',hook);
+document.addEventListener('click',e=>{
+ const a=e.target.closest&&e.target.closest('a.wa-audio');if(!a)return;
+ const u=a.href;if(!AUD.test(u)&&!/supabase/.test(u))return;
+ e.preventDefault();e.stopPropagation();const w=window._wd||{};
+ open({mode:'audio',audioUrl:u,title:w.title||'مقطع صوتي',cover:w.coverUrl,workId:(w.id||u)+'_audio'});
+},true);
+})();
+
+/* ───────── ربط القارئ بالمنصة: حفظ التقدم + دوال التوافق ───────── */
+window._mvLoadPct=async function(w){
+  var pct=0;if(!w||!w.id)return 0;
+  if(window.CU){
+    try{
+      var db=window._fb_db,_doc=window._fb_doc,_getDoc=window._fb_getDoc;
+      if(db&&_doc&&_getDoc){var snap=await _getDoc(_doc(db,'readProgress',window.CU.uid+'_'+w.id));if(snap.exists())pct=snap.data().scrollPct||0}
+    }catch(e){}
+  }else{try{pct=parseFloat(localStorage.getItem('rp_'+w.id)||'0')}catch(e){}}
+  return pct;
+};
+window._mvSaveReadProgress=function(w,pct){
+  if(!w||!w.id)return;
+  if(window.CU){
+    try{
+      var db=window._fb_db,_doc=window._fb_doc,_setDoc=window._fb_setDoc,_ts=window._fb_serverTimestamp;
+      if(db&&_doc&&_setDoc&&_ts){
+        _setDoc(_doc(db,'readProgress',window.CU.uid+'_'+w.id),{
+          uid:window.CU.uid,workId:w.id,workTitle:w.title||'',
+          coverUrl:w.coverUrl||'',workType:w.type||'',
+          scrollPct:pct,updatedAt:_ts()
+        },{merge:true}).catch(function(){});
+      }
+    }catch(e){}
+  }else{try{localStorage.setItem('rp_'+w.id,pct)}catch(e){}}
+};
+window.openPdfViewer=async function(src,title,w){
+  if(!src){if(typeof toast==='function')toast('❌ لا يوجد ملف','e');return}
+  var sp=await window._mvLoadPct(w);
+  window.MVReader.open({mode:'pdf',pdfUrl:src,title:title||(w&&w.title)||'PDF',workId:w&&w.id,savedPct:sp,
+    onProgress:function(p){window._mvSaveReadProgress(w,p)}});
+};
+window.openReader=async function(w){
+  if(!w||!w.pages||!w.pages.length){if(typeof toast==='function')toast('❌ لا توجد صفحات','e');return}
+  var sp=await window._mvLoadPct(w);
+  window.MVReader.open({mode:'images',pages:w.pages,title:w.title||'مانجا',workId:w.id,savedPct:sp,
+    onProgress:function(p){window._mvSaveReadProgress(w,p)}});
+};
+</script>
