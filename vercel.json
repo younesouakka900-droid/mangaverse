@@ -1,6 +1,17 @@
 {
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/$1" },
+    {
+      "source": "/work/:id",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(WhatsApp|facebookexternalhit|Facebot|Twitterbot|TelegramBot|Discordbot|LinkedInBot|Slackbot|Pinterest|Googlebot|bingbot|SkypeUriPreview).*"
+        }
+      ],
+      "destination": "/api/og-work?id=:id"
+    },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }
