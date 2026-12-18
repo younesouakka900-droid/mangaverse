@@ -4,7 +4,10 @@ const API_KEY = 'AIzaSyAzRxV19fXvYjY_3LSmW2LVnIYrCbkaVOk';
 const SITE = 'https://www.mangaverse.top';
 
 module.exports = async (req, res) => {
-  const urls = [`<url><loc>${SITE}/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>`];
+  const urls = [
+    `<url><loc>${SITE}/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>`,
+    `<url><loc>${SITE}/about</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>`
+  ];
   try {
     let token = '';
     for (let page = 0; page < 10; page++) {
