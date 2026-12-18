@@ -7707,7 +7707,7 @@ async function pdf(c,p){
  try{
   if(!window.pdfjsLib)await new Promise((a,b)=>{const s=document.createElement('script');s.src=PDFJS+'pdf.min.js';s.onload=a;s.onerror=b;document.head.appendChild(s)});
   pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+'pdf.worker.min.js';
-  const src=isB64?{data:Uint8Array.from(atob(raw.replace(/^data:[^,]*,/,'').replace(/\s/g,'')),ch=>ch.charCodeAt(0))}:{url},d=await pdfjsLib.getDocument(Object.assign(src,{cMapUrl:PDFCDN+'cmaps/',cMapPacked:true,standardFontDataUrl:PDFCDN+'standard_fonts/'})).promise;
+  const src=isB64?{data:Uint8Array.from(atob(raw.replace(/^data:[^,]*,/,'').replace(/\s/g,'')),ch=>ch.charCodeAt(0))}:{url},d=await pdfjsLib.getDocument(Object.assign(src,{cMapUrl:PDFCDN+'cmaps/',cMapPacked:true,standardFontDataUrl:PDFCDN+'standard_fonts/',disableFontFace:true})).promise;
   if(t!==S.tok)return;const n=d.numPages,p1=await d.getPage(1),v1=p1.getViewport({scale:1});
   const W=Math.min(stage.clientWidth-16,900)*P.pz,w=h('div','pdfw');w.style.width=(W+16)+'px';
   const io=S.io=new IntersectionObserver(es=>es.forEach(async en=>{
