@@ -2,7 +2,7 @@
 // تُستخدم فقط عند طلب روابط /work/<id> من واتساب وفيسبوك وتويتر وتلغرام ومحركات البحث.
 const PROJECT = 'mangaverse-69f6b';
 const API_KEY = 'AIzaSyAzRxV19fXvYjY_3LSmW2LVnIYrCbkaVOk'; // مفتاح الويب العام نفسه المستخدم في الموقع
-const SITE = 'https://mangaverse-one-lac.vercel.app';
+const SITE = 'https://www.mangaverse.top';
 const FALLBACK_IMG = 'https://raw.githubusercontent.com/younesouakka900-droid/%D8%B9%D8%A7%D9%84%D9%85-%D8%A7%D9%84%D9%85%D8%A7%D9%86%D8%AC%D8%A7/main/og-image.jpg';
 
 const esc = s => String(s == null ? '' : s)
@@ -45,6 +45,8 @@ module.exports = async (req, res) => {
 <html lang="ar" dir="rtl"><head><meta charset="UTF-8">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(desc)}">
+<link rel="canonical" href="${esc(url)}">
+<meta name="robots" content="index,follow">
 <meta property="og:site_name" content="MangaVerse">
 <meta property="og:type" content="article">
 <meta property="og:title" content="${esc(title)}">
@@ -55,5 +57,10 @@ module.exports = async (req, res) => {
 <meta name="twitter:title" content="${esc(title)}">
 <meta name="twitter:description" content="${esc(desc)}">
 <meta name="twitter:image" content="${esc(image)}">
-</head><body><a href="${esc(url)}">${esc(title)}</a></body></html>`);
+</head><body>
+<h1>${esc(title)}</h1>
+<p>${esc(desc)}</p>
+<img src="${esc(image)}" alt="${esc(title)}" width="300">
+<p><a href="${esc(url)}">${esc(title)}</a></p>
+</body></html>`);
 };
