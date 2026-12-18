@@ -7664,7 +7664,7 @@ function load(){
  const t=c.title&&S.chs?c.title:S.o.title||c.title||'';ttlEl.textContent=t;
  subEl.textContent=({images:'مانجا',pdf:'ملف PDF',novel:'رواية',audio:'كتاب صوتي'})[m]||'';
  if(S.chs)subEl.textContent+=` • الفصل ${S.ci+1} من ${S.chs.length}`;
- $('[data-a=tts]').hidden=m!=='novel';
+ $('[data-a=tts]').hidden=m!=='novel'&&m!=='pdf';
  $('footer').style.display=m==='audio'?'none':'';
  $('[data-a=prev]').hidden=$('[data-a=next]').hidden=!S.chs||S.chs.length<2;
  $('[data-a=prev]').disabled=S.ci<=0;$('[data-a=next]').disabled=!S.chs||S.ci>=S.chs.length-1;
@@ -7708,7 +7708,7 @@ async function pdf(c,p){
   if(!window.pdfjsLib)await new Promise((a,b)=>{const s=document.createElement('script');s.src=PDFJS+'pdf.min.js';s.onload=a;s.onerror=b;document.head.appendChild(s)});
   pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+'pdf.worker.min.js';
   const src=isB64?{data:Uint8Array.from(atob(raw.replace(/^data:[^,]*,/,'').replace(/\s/g,'')),ch=>ch.charCodeAt(0))}:{url},d=await pdfjsLib.getDocument(Object.assign(src,{cMapUrl:PDFCDN+'cmaps/',cMapPacked:true,standardFontDataUrl:PDFCDN+'standard_fonts/',disableFontFace:true})).promise;
-  if(t!==S.tok)return;const n=d.numPages,p1=await d.getPage(1),v1=p1.getViewport({scale:1});
+  if(t!==S.tok)return;S.pdfDoc=d;S.pdfN=d.numPages;const n=d.numPages,p1=await d.getPage(1),v1=p1.getViewport({scale:1});
   const W=Math.min(stage.clientWidth-16,900)*P.pz,w=h('div','pdfw');w.style.width=(W+16)+'px';
   const io=S.io=new IntersectionObserver(es=>es.forEach(async en=>{
    if(!en.isIntersecting)return;const el=en.target;io.unobserve(el);
@@ -7734,10 +7734,45 @@ const typo=()=>{const a=stage.querySelector('.nv');if(a){a.style.setProperty('--
 function tts(){
  if(!('speechSynthesis'in window))return toast('متصفحك لا يدعم القراءة الصوتية');
  if(S.tts)return stopTTS();
- const top=stage.scrollTop;let k=S.paras.findIndex(p=>p.offsetTop+p.offsetHeight>top+70);S.ti=Math.max(0,k);if(speechSynthesis.getVoices().length&&!arV().length)toast('لا يوجد صوت عربي على جهازك — قد يكون النطق غير دقيق');S.tts=1;S.pz=0;dock.classList.add('on');dockUI();speak();
+ const top=stage.scrollTop;if(S.m==='pdf'){const els=[...stage.querySelectorAll('.pp')],k=els.findIndex(e=>e.offsetTop+e.offsetHeight>top+70);S.pi=Math.max(1,k+1);S.pdfN=S.pdfDoc?S.pdfDoc.numPages:els.length;S.hadText=0;S.empty=0}else{let k=S.paras.findIndex(p=>p.offsetTop+p.offsetHeight>top+70);S.ti=Math.max(0,k)}if(speechSynthesis.getVoices().length&&!arV().length)toast('لا يوجد صوت عربي على جهازك — قد يكون النطق غير دقيق');S.tts=1;S.pz=0;dock.classList.add('on');dockUI();speak();
 }
 const ck=t=>{const a=t.match(/[^.!؟?؛;:،,]+[.!؟?؛;:،,]*\s*/g)||[t],o=[];let c='';a.forEach(x=>{if(c&&(c+x).length>160){o.push(c);c=''}c+=x});if(c)o.push(c);return o};
+async function ptext(n){
+ const pg=await S.pdfDoc.getPage(n),tc=await pg.getTextContent();let t='',pv=null;
+ for(const it of tc.items){
+  if(!it.str&&!it.hasEOL)continue;
+  if(pv&&!/\s$/.test(t)&&!/^\s/.test(it.str)){
+   const hh=(it.height||10),same=Math.abs(it.transform[5]-pv.transform[5])<hh*.5;
+   if(!same)t+=' ';else{const g=Math.min(Math.abs(pv.transform[4]-(it.transform[4]+it.width)),Math.abs(it.transform[4]-(pv.transform[4]+pv.width)));if(g>hh*.12)t+=' '}
+  }
+  t+=it.str;pv=it;if(it.hasEOL)t+=' ';
+ }
+ return t.replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[—–-]\s*\d+\s*[—–-]/g,' ').replace(/\s+/g,' ').trim();
+}
+async function speakP(){
+ if(!S||!S.tts)return;const id=S.sid=(S.sid||0)+1,n=S.pi;
+ if(n>S.pdfN){toast('انتهت القراءة');return stopTTS()}
+ let t='';try{t=await ptext(n)}catch(e){}
+ if(!S||!S.tts||S.sid!==id)return;
+ if(t.length<15){
+  S.empty=(S.empty||0)+1;
+  if(S.empty>=3&&!S.hadText){toast('هذا الملف مصوّر ولا يحتوي نصًا يمكن قراءته');return stopTTS()}
+  S.pi++;return speakP();
+ }
+ S.hadText=1;S.empty=0;
+ const el=stage.querySelector('.pp[data-n="'+n+'"]');if(el)stage.scrollTo({top:Math.max(0,el.offsetTop-60),behavior:'smooth'});
+ lbl(n+' / '+S.pdfN);
+ const cs=ck(t),av=arV(),v=av.find(x=>x.voiceURI===P.vo)||av[0]||null;let k=0;
+ const next=()=>{
+  if(!S||!S.tts||S.sid!==id||S.pz)return;
+  if(k>=cs.length){S.pi++;return speakP()}
+  const u=new SpeechSynthesisUtterance(cs[k++]);u.lang=v?v.lang:'ar-SA';u.rate=P.sp;if(v)u.voice=v;
+  u.onend=next;u.onerror=e=>{if(e.error!=='canceled'&&e.error!=='interrupted')next()};speechSynthesis.speak(u);
+ };
+ speechSynthesis.cancel();next();
+}
 function speak(){
+ if(S&&S.m==='pdf')return speakP();
  if(!S||!S.tts)return;const p=S.paras[S.ti];if(!p)return stopTTS();
  S.paras.forEach(x=>x.classList.remove('on'));p.classList.add('on');
  stage.scrollTo({top:p.offsetTop-stage.clientHeight/3,behavior:'smooth'});
@@ -7804,7 +7839,7 @@ function sheetUI(){
  const rg=(k,min,max,st,t)=>`<div class="rg"><span class="lbl">${t}</span><input type="range" min="${min}" max="${max}" step="${st}" value="${P[k]}" data-k="${k}"></div>`;
  let x=(S.m==='audio'?'':`<div class="row" style="justify-content:space-between"><button class="chip" data-a="zo" aria-label="تصغير">A−</button><span class="lbl" style="min-width:auto">تكبير / تصغير</span><button class="chip" data-a="zi" aria-label="تكبير">A+</button></div>`)+`<div><label>المظهر</label><div class="row">${[['dark','🌙 ليلي'],['light','☀️ نهاري'],['sepia','📜 ورقي'],['auto','تلقائي']].map(([v,t])=>ch('t',v,t)).join('')}</div></div><div><label>الإضاءة</label>${rg('br',25,100,1,P.br+'%')}</div><div><label>فلتر دافئ (راحة العين)</label>${rg('wm',0,100,1,P.wm+'%')}</div>`;
  if(S.m==='images')x+=`<div><label>طريقة القراءة</label><div class="row">${ch('im','scroll','عمودي (ويبتون)')}${ch('im','rtl','صفحات ← يمين لليسار')}${ch('im','ltr','صفحات → يسار لليمين')}</div></div>`+(P.im==='scroll'?`<div><label>عرض الصفحة</label>${rg('w',420,1100,20,P.w+'px')}</div>`:'<div><label>تكبير الصفحة</label><div class="row"><span style="color:var(--mut);font-size:13px">انقر مرتين على الصفحة للتكبير، وانقر على الحافتين للتنقّل</span></div></div>');
- if(S.m==='pdf')x+=`<div><label>التكبير</label><div class="row">${[.8,1,1.3,1.6].map(v=>ch('pz',v,Math.round(v*100)+'%')).join('')}</div></div>`;
+ if(S.m==='pdf')x+=`<div><label>التكبير</label><div class="row">${[.8,1,1.3,1.6].map(v=>ch('pz',v,Math.round(v*100)+'%')).join('')}</div></div><div><label>سرعة القراءة الصوتية</label><div class="row">${[.75,1,1.25,1.5].map(v=>ch('sp',v,'×'+v)).join('')}</div></div>${vh()}`;
  if(S.m==='novel')x+=`<div><label>الخط</label><div class="row">${fh()}</div><div class="row" style="margin-top:8px"><button class="chip" data-a="ffile">＋ رفع خط من جهازك</button><input type="file" accept=".ttf,.otf,.woff,.woff2" hidden></div></div><div><label>حجم الخط</label>${rg('fs',14,40,1,P.fs+'px')}</div><div><label>تباعد الأسطر</label>${rg('lh',1.4,2.8,.1,P.lh)}</div><div><label>سرعة القراءة الصوتية</label><div class="row">${[.75,1,1.25,1.5].map(v=>ch('sp',v,'×'+v)).join('')}</div></div>${vh()}`;
  if(S.m==='audio')x+=`<div><label>سرعة التشغيل</label><div class="row">${[.75,1,1.25,1.5,2].map(v=>ch('sp',v,'×'+v)).join('')}</div></div>`;
  sheet.innerHTML=x;
@@ -7833,7 +7868,7 @@ function act(a,b){
   case'zi':return zoom(1);case'zo':return zoom(-1);
   case'tg':P.t=R.dataset.t==='dark'?'light':'dark';LS.s('mvr_p',P);thm();if(sheet.classList.contains('on'))sheetUI();return;
   case'ffile':return b.parentNode.querySelector('input[type=file]').click();
-  case'dprev':case'dnext':{let n=S.ti+(a==='dnext'?1:-1);if(n>=S.paras.length)return stopTTS();S.ti=Math.max(0,n);S.pz=0;dockUI();return speak()}
+  case'dprev':case'dnext':{if(S.m==='pdf'){S.pi=Math.max(1,S.pi+(a==='dnext'?1:-1));S.pz=0;dockUI();return speak()}let n=S.ti+(a==='dnext'?1:-1);if(n>=S.paras.length)return stopTTS();S.ti=Math.max(0,n);S.pz=0;dockUI();return speak()}
   case'dpp':if(S.pz){S.pz=0;speak()}else{S.pz=1;speechSynthesis.cancel();S.sid++}return dockUI();
   case'dsp':P.sp=P.sp>=1.5?.75:P.sp+.25;LS.s('mvr_p',P);dockUI();if(!S.pz)speak();return;
   case'dstop':return stopTTS();
