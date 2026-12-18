@@ -1060,6 +1060,24 @@ window.openWork=async id=>{
   if(w.audioUrl) ex+=`<a href="${_safeUrl(w.audioUrl)}" target="_blank" rel="noopener noreferrer" class="wa-btn wa-audio">🎧 استمع</a>`;
   if(w.trailerUrl) ex+=`<a href="${_safeUrl(w.trailerUrl)}" target="_blank" rel="noopener noreferrer" class="wa-btn wa-trailer">🎬 مشاهدة العرض</a>`;
   extras.innerHTML=ex;
+  {
+    const _own=!!(CU&&(w.authorId===CU.uid||isAdmin()));
+    const _delMedia=async(field,label,box)=>{
+      if(!confirm(`حذف ${label} فقط؟\nسيبقى العمل والفصول والملف كما هي.`)) return;
+      try{
+        await updateDoc(doc(db,"works",w.id),{[field]:""});
+        w[field]="";
+        ["podcast-audio-el","wm-audio-el"].forEach(aid=>{const a=G(aid);if(a){a.pause();a.removeAttribute("src");}});
+        if(box) box.style.display="none";
+        if(field==="audioUrl") document.querySelectorAll("#wm-extras a.wa-audio").forEach(a=>a.remove());
+        toast("🗑️ تم حذف "+label+" وبقي العمل كما هو");
+        loadWorks();
+      }catch(e){ toast("❌ فشل الحذف: "+e.message,"e"); }
+    };
+    const _pb=G("pc-owner-btns"),_ab=G("ac-owner-btns");
+    if(_pb){ _pb.style.display=_own?"flex":"none"; G("pc-edit").onclick=()=>openEditWork(w); G("pc-del").onclick=()=>_delMedia("rssUrl","البودكاست",podcastPlayer); }
+    if(_ab){ _ab.style.display=_own?"flex":"none"; G("ac-edit").onclick=()=>openEditWork(w); G("ac-del").onclick=()=>_delMedia("audioUrl","الملف الصوتي",audioPlayer); }
+  }
 
   // follow
   const fb=G("wm-follow-btn");
@@ -5513,7 +5531,7 @@ if("serviceWorker" in navigator){
           <div style="padding:.9rem 1rem;display:flex;align-items:center;gap:.7rem;border-bottom:1px solid rgba(139,92,246,.15)">
             <div style="width:38px;height:38px;border-radius:10px;background:linear-gradient(135deg,#8b5cf6,#6d28d9);display:flex;align-items:center;justify-content:center;font-size:1.1rem;flex-shrink:0">🎙️</div>
             <div style="flex:1;min-width:0"><div style="font-weight:800;font-size:.88rem;color:#c4b5fd">البودكاست</div><div id="podcast-feed-title" style="font-size:.72rem;color:rgba(255,255,255,.4);white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div></div>
-            <button onclick="document.getElementById('podcast-episodes-list').style.display=document.getElementById('podcast-episodes-list').style.display==='none'?'block':'none'" style="background:rgba(139,92,246,.15);border:1px solid rgba(139,92,246,.3);color:#a78bfa;font-family:'Tajawal';font-size:.75rem;padding:.3rem .7rem;border-radius:8px;cursor:pointer">📋 الحلقات</button>
+            <button onclick="document.getElementById('podcast-episodes-list').style.display=document.getElementById('podcast-episodes-list').style.display==='none'?'block':'none'" style="background:rgba(139,92,246,.15);border:1px solid rgba(139,92,246,.3);color:#a78bfa;font-family:'Tajawal';font-size:.75rem;padding:.3rem .7rem;border-radius:8px;cursor:pointer">📋 الحلقات</button><span id="pc-owner-btns" style="display:none;gap:.4rem"><button id="pc-edit" title="تعديل" style="background:rgba(139,92,246,.15);border:1px solid rgba(139,92,246,.3);color:#a78bfa;font-family:'Tajawal';font-size:.75rem;padding:.3rem .6rem;border-radius:8px;cursor:pointer">✏️</button><button id="pc-del" title="حذف البودكاست فقط" style="background:rgba(232,25,44,.1);border:1px solid rgba(232,25,44,.4);color:#f87171;font-family:'Tajawal';font-size:.75rem;padding:.3rem .6rem;border-radius:8px;cursor:pointer">🗑️</button></span>
           </div>
           <div style="padding:.8rem 1rem">
             <div id="podcast-now-playing" style="font-size:.78rem;color:#a78bfa;margin-bottom:.5rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">اختر حلقة للاستماع</div>
@@ -5529,6 +5547,7 @@ if("serviceWorker" in navigator){
             <div style="width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#8b5cf6,#6d28d9);display:flex;align-items:center;justify-content:center;font-size:.95rem;flex-shrink:0">🎧</div>
             <div style="flex:1;min-width:0"><div style="font-weight:800;font-size:.83rem;color:#c4b5fd">استمع للقصة</div><div id="audio-track-name" style="font-size:.7rem;color:rgba(255,255,255,.35);white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div></div>
           </div>
+          <div id="ac-owner-btns" style="display:none;gap:.4rem;justify-content:flex-end;margin-bottom:.6rem"><button id="ac-edit" style="background:rgba(139,92,246,.15);border:1px solid rgba(139,92,246,.3);color:#a78bfa;font-family:'Tajawal';font-size:.75rem;padding:.3rem .6rem;border-radius:8px;cursor:pointer">✏️ تعديل</button><button id="ac-del" style="background:rgba(232,25,44,.1);border:1px solid rgba(232,25,44,.4);color:#f87171;font-family:'Tajawal';font-size:.75rem;padding:.3rem .6rem;border-radius:8px;cursor:pointer">🗑️ حذف الصوت فقط</button></div>
           <div id="audio-html5-wrap" style="display:none"><audio id="wm-audio-el" controls style="width:100%;height:36px;accent-color:#8b5cf6" preload="metadata"></audio></div>
           <div id="audio-external-wrap" style="display:none"><a id="audio-ext-btn" href="#" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:center;gap:.6rem;background:linear-gradient(135deg,#8b5cf6,#6d28d9);color:#fff;padding:.65rem 1rem;border-radius:10px;text-decoration:none;font-family:'Tajawal';font-weight:700;font-size:.85rem">▶️ استمع الآن</a></div>
         </div>
