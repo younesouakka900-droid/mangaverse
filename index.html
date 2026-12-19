@@ -2992,7 +2992,7 @@ window.addEventListener("load",()=>{
   // استعادة وضع السمة من localStorage
   if(localStorage.getItem("mangaverse_theme")==="light"){
     document.body.classList.add("light-mode");
-    const btn=G("theme-toggle-btn"); if(btn) btn.textContent="☀️";
+    ["theme-toggle-btn","nav-theme-btn"].forEach(id=>{const b=G(id); if(b) b.textContent="☀️";});
   }
   _loadCustomizeSettings();
   // استعادة حالة Push
@@ -3064,8 +3064,7 @@ window.setHoverFx = (el) => {
 window.setThemeMode = (mode) => {
   const isLight = mode === "light";
   document.body.classList.toggle("light-mode", isLight);
-  const btn = G("theme-toggle-btn");
-  if(btn) btn.textContent = isLight ? "☀️" : "🌙";
+  ["theme-toggle-btn","nav-theme-btn"].forEach(id=>{const b=G(id); if(b) b.textContent = isLight ? "☀️" : "🌙";});
   localStorage.setItem("mangaverse_theme", mode);
   G("cust-dark-btn")?.classList.toggle("active", !isLight);
   G("cust-light-btn")?.classList.toggle("active", isLight);
@@ -3081,7 +3080,7 @@ window.resetCustomize = () => {
   document.body.removeAttribute("data-card-style");
   // إعادة الوضع الداكن
   document.body.classList.remove("light-mode");
-  const btn = G("theme-toggle-btn"); if(btn) btn.textContent = "🌙";
+  ["theme-toggle-btn","nav-theme-btn"].forEach(id=>{const b=G(id); if(b) b.textContent = "🌙";});
   // إعادة الكثافة
   document.body.removeAttribute("data-density");
   // إعادة نسبة الصورة
@@ -3153,8 +3152,7 @@ function _loadCustomizeSettings(){
 // ─── THEME TOGGLE ───
 window.toggleTheme=()=>{
   const isLight=document.body.classList.toggle("light-mode");
-  const btn=G("theme-toggle-btn");
-  if(btn) btn.textContent=isLight?"☀️":"🌙";
+  ["theme-toggle-btn","nav-theme-btn"].forEach(id=>{const b=G(id); if(b) b.textContent=isLight?"☀️":"🌙";});
   localStorage.setItem("mangaverse_theme", isLight?"light":"dark");
 };
 
@@ -5013,6 +5011,32 @@ body.light-mode .stab:hover{color:var(--red);}
 #back-to-top{display:none;}#back-to-top.visible{display:flex!important;}
 #back-to-top:hover{transform:scale(1.1);}
 
+</style>
+<style id="lm-fix">
+/* إصلاحات الوضع النهاري: عناصر كانت بألوان ثابتة فاتحة على خلفية داكنة */
+body.light-mode .badges-more-btn,
+body.light-mode .all-badge-item span,
+body.light-mode .p-mi,
+body.light-mode .fg label.opt::after,
+body.light-mode .comment-action-btn,
+body.light-mode .reply-cancel-btn,
+body.light-mode .badge-notify-text .sub,
+body.light-mode .adv-filter-group label,
+body.light-mode .about-hero-sub,
+body.light-mode .founder-name-en,
+body.light-mode .value-desc,
+body.light-mode .about-stat .l,
+body.light-mode .contact-box p,
+body.light-mode .upload-tip{color:var(--mu)}
+body.light-mode .comment-txt,
+body.light-mode .founder-bio,
+body.light-mode .vision-box p{color:rgba(26,26,46,.8)}
+body.light-mode .comment-action-btn:hover{color:var(--w)}
+body.light-mode .fc,
+body.light-mode .mi{background:#f5f5f5;border-color:rgba(0,0,0,.12);color:#1a1a2e}
+body.light-mode .fc option{background:#fff;color:#1a1a2e}
+/* نصوص مضمّنة (inline) باللون الأبيض الشفاف */
+body.light-mode [style*="color:rgba(255,255,255,"]{color:var(--mu)!important}
 </style>
 <link rel="manifest" href="/manifest.json">
 <meta name="mobile-web-app-capable" content="yes">
