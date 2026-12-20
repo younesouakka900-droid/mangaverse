@@ -5042,6 +5042,8 @@ body.light-mode [style*="color:rgba(255,255,255,"]{color:var(--mu)!important}
 .p-av-wrap .p-av-inner{position:absolute;top:9px;right:9px;bottom:9px;left:9px;width:auto;height:auto;margin:0;box-sizing:border-box;animation:none!important;transform:none!important;z-index:1}
 .p-av-wrap .av-badge{z-index:2}
 @media(max-width:850px){.p-av-wrap .p-av-inner{top:7px;right:7px;bottom:7px;left:7px}}
+/* على شاشات اللمس: لا يبقى زر الوضع مائلًا بعد الضغط */
+@media(hover:none){.theme-btn:hover{transform:none;border-color:var(--br)}}
 /* شريط علوي مرتّب على الجوال */
 @media(max-width:600px){
   /* ترويسة الملف الشخصي: الصورة في الأعلى والمعلومات بعرض كامل */
@@ -5050,7 +5052,8 @@ body.light-mode [style*="color:rgba(255,255,255,"]{color:var(--mu)!important}
   .p-name{font-size:1.5rem;letter-spacing:.5px;word-break:break-word}
   .p-bio{font-size:.88rem}
   .p-meta{justify-content:center;gap:.9rem 1.1rem}
-  .p-actions{justify-content:center;width:100%}
+  .p-actions{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;width:100%}
+  .p-actions>*{width:100%;justify-content:center;text-align:center;box-sizing:border-box}
   nav{gap:.4rem;padding:0 .6rem}
   .logo-text{display:none}
   .logo{gap:0}
