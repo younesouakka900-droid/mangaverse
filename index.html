@@ -6749,57 +6749,70 @@ window.addWatermarkToImage = async function addWatermarkToImage(file) {
   return new Promise((resolve) => {
     const img = new Image();
     const url = URL.createObjectURL(file);
+    const done = (f) => { try{ URL.revokeObjectURL(url); }catch(e){} resolve(f); };
     img.onload = () => {
-      const canvas = document.createElement('canvas');
-      canvas.width  = img.width;
-      canvas.height = img.height;
-      const ctx = canvas.getContext('2d');
+      try{
+        const W = img.naturalWidth || img.width, H = img.naturalHeight || img.height;
+        // تصغير الصور الضخمة حتى لا يفشل الـ canvas على الهاتف
+        const k  = Math.min(1, 2400 / Math.max(W, H));
+        const cw = Math.round(W * k), ch = Math.round(H * k);
+        const canvas = document.createElement('canvas');
+        canvas.width = cw; canvas.height = ch;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, cw, ch);
+        ctx.drawImage(img, 0, 0, cw, ch);
 
-      // ارسم الصورة الأصلية
-      ctx.drawImage(img, 0, 0);
+        // المنطقة الآمنة: الجزء الذي يظهر دائمًا في البطاقات (نسبة 3:4 مع قص من الأطراف)
+        const R = 3 / 4;
+        let sx = 0, sy = 0, sw = cw, sh = ch;
+        if (cw / ch > R) { sw = ch * R; sx = (cw - sw) / 2; }
+        else             { sh = cw / R; sy = (ch - sh) / 2; }
 
-      // إعدادات الـ Watermark
-      const fontSize = Math.max(16, Math.floor(img.width * 0.045));
-      const padding  = Math.floor(img.width * 0.025);
-      const text     = 'MangaVerse';
+        const text     = 'MangaVerse';
+        const fontSize = Math.max(14, Math.floor(sw * 0.06));
+        const padding  = Math.floor(sw * 0.04);
+        const bPad     = fontSize * 0.3;
 
-      ctx.font = `bold ${fontSize}px "Bebas Neue", "Arial", sans-serif`;
-      ctx.textBaseline = 'bottom';
-      ctx.textAlign    = 'left';
+        ctx.font = `bold ${fontSize}px "Bebas Neue", "Arial", sans-serif`;
+        ctx.textBaseline = 'bottom';
+        ctx.textAlign    = 'left';
+        const textW = ctx.measureText(text).width;
+        const textH = fontSize;
+        const x = sx + padding + bPad;
+        const y = sy + sh - padding - bPad;
 
-      const textW = ctx.measureText(text).width;
-      const textH = fontSize;
-      const x = padding;
-      const y = img.height - padding;
+        // خلفية شبه شفافة
+        ctx.fillStyle = 'rgba(0,0,0,0.5)';
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(x - bPad, y - textH - bPad, textW + bPad*2, textH + bPad*2, 6);
+        else               ctx.rect(x - bPad, y - textH - bPad, textW + bPad*2, textH + bPad*2);
+        ctx.fill();
 
-      // خلفية شبه شفافة
-      ctx.fillStyle = 'rgba(0,0,0,0.45)';
-      const bPad = fontSize * 0.3;
-      ctx.beginPath();
-      ctx.roundRect(x - bPad, y - textH - bPad, textW + bPad*2, textH + bPad*2, 6);
-      ctx.fill();
+        // النص (ظل أحمر + أبيض)
+        ctx.shadowColor = 'rgba(232,25,44,0.8)';
+        ctx.shadowBlur  = 8;
+        ctx.fillStyle   = '#ffffff';
+        ctx.fillText(text, x, y);
+        ctx.shadowBlur  = 0;
 
-      // النص بلونين (ظل أحمر + أبيض)
-      ctx.shadowColor   = 'rgba(232,25,44,0.8)';
-      ctx.shadowBlur    = 8;
-      ctx.fillStyle     = '#ffffff';
-      ctx.fillText(text, x, y);
-      ctx.shadowBlur    = 0;
+        // خط أحمر صغير فوق النص
+        ctx.strokeStyle = '#e8192c';
+        ctx.lineWidth   = Math.max(1.5, fontSize * 0.06);
+        ctx.beginPath();
+        ctx.moveTo(x - bPad, y - textH - bPad);
+        ctx.lineTo(x - bPad + textW + bPad*2, y - textH - bPad);
+        ctx.stroke();
 
-      // خط أحمر صغير فوق النص
-      ctx.strokeStyle = '#e8192c';
-      ctx.lineWidth   = Math.max(1.5, fontSize * 0.06);
-      ctx.beginPath();
-      ctx.moveTo(x - bPad, y - textH - bPad);
-      ctx.lineTo(x - bPad + textW + bPad*2, y - textH - bPad);
-      ctx.stroke();
-
-      URL.revokeObjectURL(url);
-      canvas.toBlob(blob => {
-        resolve(new File([blob], file.name, { type: 'image/jpeg', lastModified: Date.now() }));
-      }, 'image/jpeg', 0.92);
+        canvas.toBlob(blob => {
+          if (!blob) return done(file);
+          done(new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg', lastModified: Date.now() }));
+        }, 'image/jpeg', 0.92);
+      }catch(e){
+        console.warn('watermark failed', e);
+        done(file);
+      }
     };
-    img.onerror = () => resolve(file); // fallback بدون watermark
+    img.onerror = () => done(file); // تعذّر قراءة الصورة: نرفعها كما هي
     img.src = url;
   });
 }
