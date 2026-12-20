@@ -2995,7 +2995,7 @@ window.addEventListener("load",()=>{
     ["theme-toggle-btn","nav-theme-btn"].forEach(id=>{const b=G(id); if(b) b.textContent="☀️";});
   }
   _loadCustomizeSettings();
-  { const _si=G("search-inp"); if(_si && window.innerWidth<600) _si.placeholder="ابحث عن عمل أو مبدع..."; }
+  { const _si=G("search-inp"); if(_si && window.innerWidth<600) _si.placeholder="ابحث هنا..."; }
   // استعادة حالة Push
   if(localStorage.getItem("mv_push")==="1" && Notification.permission==="granted"){
     window._pushEnabled = true;
@@ -5044,6 +5044,13 @@ body.light-mode [style*="color:rgba(255,255,255,"]{color:var(--mu)!important}
 @media(max-width:850px){.p-av-wrap .p-av-inner{top:7px;right:7px;bottom:7px;left:7px}}
 /* شريط علوي مرتّب على الجوال */
 @media(max-width:600px){
+  /* ترويسة الملف الشخصي: الصورة في الأعلى والمعلومات بعرض كامل */
+  .p-head{flex-direction:column;align-items:center;text-align:center;gap:.9rem}
+  .p-info{flex:none;width:100%;min-width:0}
+  .p-name{font-size:1.5rem;letter-spacing:.5px;word-break:break-word}
+  .p-bio{font-size:.88rem}
+  .p-meta{justify-content:center;gap:.9rem 1.1rem}
+  .p-actions{justify-content:center;width:100%}
   nav{gap:.4rem;padding:0 .6rem}
   .logo-text{display:none}
   .logo{gap:0}
