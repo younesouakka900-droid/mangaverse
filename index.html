@@ -5045,6 +5045,10 @@ body.light-mode [style*="color:rgba(255,255,255,"]{color:var(--mu)!important}
 .p-av-wrap .p-av-inner{position:absolute;top:9px;right:9px;bottom:9px;left:9px;width:auto;height:auto;margin:0;box-sizing:border-box;animation:none!important;transform:none!important;z-index:1}
 .p-av-wrap .av-badge{z-index:2}
 @media(max-width:850px){.p-av-wrap .p-av-inner{top:7px;right:7px;bottom:7px;left:7px}}
+body.light-mode .terms-section p,body.light-mode .terms-section ul li{color:rgba(26,26,46,.85)}
+body.light-mode .terms-toc{background:rgba(0,0,0,.04)}
+body.light-mode .terms-gold p{color:#92400e}
+body.light-mode .terms-warn p{color:#b91c1c}
 /* على شاشات اللمس: لا يبقى زر الوضع مائلًا بعد الضغط */
 @media(hover:none){.theme-btn:hover{transform:none;border-color:var(--br)}}
 /* ═══ السلايدر: الغلاف يسارًا، والاسم والوصف يمينًا، والخلفية غلاف مموّه ═══ */
@@ -5188,7 +5192,7 @@ if("serviceWorker" in navigator){
       <div class="reg-terms-row" onclick="document.getElementById('reg-terms-cb').click();event.stopPropagation()">
         <input type="checkbox" id="reg-terms-cb" onclick="event.stopPropagation()">
         <label for="reg-terms-cb" onclick="event.stopPropagation()">
-          أوافق على <a onclick="event.preventDefault();event.stopPropagation();openTermsModal()" href="#">شروط الاستخدام وسياسة حقوق الملكية</a>
+          أوافق على <a onclick="event.preventDefault();event.stopPropagation();openTermsModal()" href="#">شروط الاستخدام والنشر وسياسة حقوق الملكية</a>
         </label>
       </div>
       <button class="msub" id="btn-reg" onclick="doRegister()">🚀 إنشاء الحساب</button>
@@ -5767,91 +5771,136 @@ if("serviceWorker" in navigator){
 <div class="mo" id="m-terms">
   <div class="md">
     <div class="terms-modal-head">
-      <h2>📜 شروط الاستخدام وسياسة حقوق الملكية</h2>
+      <h2>📜 شروط الاستخدام والنشر وسياسة حقوق الملكية</h2>
       <button class="mclose" onclick="closeModal('m-terms')">✕</button>
     </div>
     <div class="terms-body">
       <p style="font-size:.82rem;color:var(--mu);margin-bottom:1.5rem;padding:.7rem 1rem;background:rgba(245,158,11,.07);border:1px solid rgba(245,158,11,.2);border-radius:10px">
-        📅 آخر تحديث: مارس 2026 &nbsp;|&nbsp; يرجى قراءة هذه الشروط بعناية قبل استخدام المنصة
+        📅 آخر تحديث: ديسمبر 2026 &nbsp;|&nbsp; يرجى قراءة هذه الشروط بعناية قبل استخدام المنصة
       </p>
       <div class="terms-toc">
-        <h3>📋 محتويات الصفحة</h3>
-        <ol>
-          <li><a href="#ts1" onclick="document.getElementById('ts1').scrollIntoView({behavior:'smooth'});return false">القبول بالشروط</a></li>
-          <li><a href="#ts2" onclick="document.getElementById('ts2').scrollIntoView({behavior:'smooth'});return false">حقوق الملكية الفكرية</a></li>
-          <li><a href="#ts3" onclick="document.getElementById('ts3').scrollIntoView({behavior:'smooth'});return false">المحتوى المحظور</a></li>
-          <li><a href="#ts4" onclick="document.getElementById('ts4').scrollIntoView({behavior:'smooth'});return false">مسؤولية المستخدم</a></li>
-          <li><a href="#ts5" onclick="document.getElementById('ts5').scrollIntoView({behavior:'smooth'});return false">إخلاء مسؤولية المنصة</a></li>
-          <li><a href="#ts6" onclick="document.getElementById('ts6').scrollIntoView({behavior:'smooth'});return false">الإبلاغ عن المخالفات</a></li>
-          <li><a href="#ts7" onclick="document.getElementById('ts7').scrollIntoView({behavior:'smooth'});return false">العقوبات والجزاءات</a></li>
-          <li><a href="#ts8" onclick="document.getElementById('ts8').scrollIntoView({behavior:'smooth'});return false">التواصل معنا</a></li>
-        </ol>
-      </div>
-      <div class="terms-section" id="ts1">
-        <h2>📜 1. القبول بالشروط</h2>
-        <p>باستخدامك لمنصة MangaVerse أو نشر أي محتوى عليها، فإنك توافق صراحةً على الالتزام بجميع الشروط والأحكام الواردة في هذه الصفحة.</p>
-        <p>إذا كنت لا توافق على هذه الشروط، يرجى التوقف عن استخدام المنصة فوراً.</p>
-        <div class="terms-gold"><p>⚠️ عند نشر أي عمل على المنصة، تقر صراحةً بأنك اطلعت على هذه الشروط ووافقت عليها بالكامل.</p></div>
-      </div>
-      <div class="terms-section" id="ts2">
-        <h2>🔒 2. حقوق الملكية الفكرية</h2>
-        <p>تحترم منصة MangaVerse حقوق الملكية الفكرية وتلتزم بجميع القوانين والاتفاقيات الدولية المتعلقة بها.</p>
-        <ul>
-          <li>يُسمح فقط بنشر <strong>الأعمال الأصلية</strong> التي أنت صاحبها أو تملك حق نشرها رسمياً.</li>
-          <li>يُحظر نشر أي مانجا أو رواية أو محتوى مرئي محمي بحقوق طبع ونشر دون إذن صريح من أصحابها.</li>
-          <li>يشمل الحظر: المانجا اليابانية، المانهوا، والروايات التجارية المترجمة.</li>
-          <li>الأعمال المشتقة (Fan Art, Doujinshi) مسموح بها <strong>شرط الإشارة الواضحة</strong> إلى المصدر الأصلي.</li>
-        </ul>
-        <div class="terms-warn"><p><strong>تحذير:</strong> نشر محتوى محمي بحقوق ملكية دون إذن يُعرّضك للمسؤولية القانونية الكاملة. المنصة غير مسؤولة عن أي تبعات قانونية.</p></div>
-      </div>
-      <div class="terms-section" id="ts3">
-        <h2>🚫 3. المحتوى المحظور</h2>
-        <p>يُمنع منعاً باتاً نشر أي من المحتويات التالية:</p>
-        <ul>
-          <li>🔞 المحتوى الجنسي الصريح أو الإيحائي دون تصنيف واضح</li>
-          <li>⚔️ المحتوى الذي يحرّض على العنف أو الكراهية أو التمييز</li>
-          <li>📚 أعمال منشورة تجارياً محمية بحقوق طبع ونشر</li>
-          <li>🎭 انتحال هوية منشئين أو شخصيات أخرى</li>
-          <li>💊 المحتوى الذي يروّج للمخدرات أو الأنشطة غير القانونية</li>
-          <li>🔗 الروابط الضارة أو محاولات الاحتيال أو التصيد الإلكتروني</li>
-        </ul>
-      </div>
-      <div class="terms-section" id="ts4">
-        <h2>👤 4. مسؤولية المستخدم</h2>
-        <p>أنت وحدك المسؤول عن أي محتوى تنشره، والتأكد من امتلاكك الحقوق الكاملة لنشره، والحفاظ على سرية بيانات حسابك.</p>
-        <div class="terms-gold"><p>💡 عند ضغطك على "نشر العمل الآن"، تعتبر موافقاً تلقائياً على تحمّل المسؤولية القانونية الكاملة عن ذلك المحتوى.</p></div>
-      </div>
-      <div class="terms-section" id="ts5">
-        <h2>⚖️ 5. إخلاء مسؤولية المنصة</h2>
-        <ul>
-          <li>المنصة <strong>لا تتحمل أي مسؤولية قانونية</strong> عن المحتوى الذي ينشره المستخدمون.</li>
-          <li>المنصة تحتفظ بالحق الكامل في حذف أي محتوى مخالف دون إشعار مسبق.</li>
-          <li>المنصة تحتفظ بالحق في تعليق أو إلغاء أي حساب يثبت انتهاكه لهذه الشروط.</li>
-        </ul>
-        <div class="terms-warn"><p><strong>مهم:</strong> أصحاب حقوق الملكية الفكرية يمكنهم التواصل معنا مباشرة لحذف أي محتوى منتهك فوراً.</p></div>
-      </div>
-      <div class="terms-section" id="ts6">
-        <h2>🚩 6. الإبلاغ عن المخالفات</h2>
-        <p>استخدم زر <strong>"🚩 الإبلاغ"</strong> الموجود في صفحة كل عمل. يُراجع فريق الإدارة جميع البلاغات ويتخذ الإجراء المناسب في أقرب وقت.</p>
-      </div>
-      <div class="terms-section" id="ts7">
-        <h2>🛡️ 7. العقوبات والجزاءات</h2>
-        <ul>
-          <li>⚠️ <strong>إنذار أول:</strong> تحذير رسمي وحذف المحتوى المخالف.</li>
-          <li>🔴 <strong>انتهاك متكرر:</strong> تعليق الحساب مؤقتاً.</li>
-          <li>⛔ <strong>انتهاك جسيم:</strong> حذف الحساب نهائياً وحظر دائم.</li>
-          <li>⚖️ <strong>انتهاك قانوني:</strong> تزويد الجهات المعنية بالمعلومات اللازمة وفق القانون.</li>
-        </ul>
-      </div>
-      <div class="terms-section" id="ts8">
-        <h2>📬 8. التواصل معنا</h2>
+<h3>📋 محتويات الصفحة</h3>
+<ol>
+<li><a href="#ts1" onclick="document.getElementById('ts1').scrollIntoView({behavior:'smooth'});return false">القبول بالشروط</a></li>
+<li><a href="#ts2" onclick="document.getElementById('ts2').scrollIntoView({behavior:'smooth'});return false">هوية المنصة والذكاء الاصطناعي</a></li>
+<li><a href="#ts3" onclick="document.getElementById('ts3').scrollIntoView({behavior:'smooth'});return false">حقوق الملكية الفكرية</a></li>
+<li><a href="#ts4" onclick="document.getElementById('ts4').scrollIntoView({behavior:'smooth'});return false">المحتوى المحظور</a></li>
+<li><a href="#ts5" onclick="document.getElementById('ts5').scrollIntoView({behavior:'smooth'});return false">شروط النشر</a></li>
+<li><a href="#ts6" onclick="document.getElementById('ts6').scrollIntoView({behavior:'smooth'});return false">مسؤولية المستخدم</a></li>
+<li><a href="#ts7" onclick="document.getElementById('ts7').scrollIntoView({behavior:'smooth'});return false">إخلاء مسؤولية المنصة</a></li>
+<li><a href="#ts8" onclick="document.getElementById('ts8').scrollIntoView({behavior:'smooth'});return false">الإبلاغ عن المخالفات</a></li>
+<li><a href="#ts9" onclick="document.getElementById('ts9').scrollIntoView({behavior:'smooth'});return false">العقوبات والجزاءات</a></li>
+<li><a href="#ts10" onclick="document.getElementById('ts10').scrollIntoView({behavior:'smooth'});return false">الخصوصية وبياناتك</a></li>
+<li><a href="#ts11" onclick="document.getElementById('ts11').scrollIntoView({behavior:'smooth'});return false">التواصل معنا</a></li>
+</ol>
+</div>
+<div class="terms-section" id="ts1">
+<h2>📜 1. القبول بالشروط</h2>
+<p>باستخدامك لمنصة MangaVerse أو نشر أي محتوى عليها، فإنك توافق صراحةً على الالتزام بجميع الشروط والأحكام الواردة في هذه الصفحة، وهي تسري على كل زائر ومستخدم ومبدع.</p>
+<p>إذا كنت لا توافق على هذه الشروط، يرجى التوقف عن استخدام المنصة فوراً. وقد نحدّث هذه الشروط من حين لآخر، ويظهر تاريخ آخر تحديث أعلى الصفحة؛ واستمرارك في الاستخدام بعد التحديث يعني قبولك له.</p>
+<div class="terms-gold"><p>⚠️ عند نشر أي عمل على المنصة، تقر صراحةً بأنك اطلعت على هذه الشروط ووافقت عليها بالكامل.</p></div>
+</div>
+<div class="terms-section" id="ts2">
+<h2>🤖 2. هوية المنصة والذكاء الاصطناعي</h2>
+<p>MangaVerse منصة عربية <strong>مخصصة في معظمها (نحو 90%) للمانجا والروايات والكتب والقصص المولَّدة بالذكاء الاصطناعي أو المدعومة به</strong>، وتستقبل أيضاً الأعمال التي يصنعها أصحابها بأيديهم.</p>
+<ul>
+<li>المنصة مكان لأصحاب الأفكار المبدعة الذين لا يملكون مهارة الرسم أو الكتابة: يقدّمون الفكرة، ويتولى الذكاء الاصطناعي إنتاجها صوراً ونصوصاً.</li>
+<li>باستخدامك المنصة، تقرّ بأنك تعلم أن أغلب ما فيها من أعمال أُنتج بالذكاء الاصطناعي، وتتقبّل ذلك.</li>
+<li><strong>الإفصاح عن طريقة الإنتاج:</strong> على الناشر أن يوضّح في وصف عمله إن كان مولَّداً بالكامل بالذكاء الاصطناعي، أو أُنجز بمساعدته، أو من صنعه اليدوي الكامل. ويُمنع ادّعاء أن عملاً مولَّداً بالذكاء الاصطناعي هو رسم أو كتابة يدوية.</li>
+<li><strong>مجتمع محترم:</strong> المنصة ترحّب بالإبداع بالذكاء الاصطناعي، ويُمنع التنمّر أو الإساءة أو التحريض على أي مبدع بسبب أدواته أو أسلوب عمله.</li>
+</ul>
+<div class="terms-gold"><p>💡 إن كنت لا ترغب في رؤية أعمال الذكاء الاصطناعي، فنوضّح لك ذلك منذ البداية احتراماً لاختيارك: أغلب محتوى هذه المنصة من هذا النوع.</p></div>
+</div>
+<div class="terms-section" id="ts3">
+<h2>🔒 3. حقوق الملكية الفكرية</h2>
+<p>تحترم منصة MangaVerse حقوق الملكية الفكرية وتلتزم بجميع القوانين والاتفاقيات الدولية المتعلقة بها.</p>
+<ul>
+<li>يحتفظ المبدع بحقوق عمله، ويمنح المنصة ترخيصاً غير حصري لعرضه وتقديمه والترويج له داخل المنصة وقنواتها الرسمية فقط. وينتهي هذا الترخيص بحذف العمل.</li>
+<li>المنصة موجَّهة <strong>للأعمال الأصلية</strong> لمبدعين مستقلين، وليست مكاناً لنشر الأعمال المشهورة المعروفة.</li>
+<li>يُحظر نشر أي مانجا أو رواية أو كتاب أو محتوى مرئي محمي بحقوق نشر، أو شخصياته وعوالمه، إلا بـ<strong>إذن صريح من صاحب الحق نفسه</strong>، ويلتزم الناشر بإثبات ذلك عند الطلب.</li>
+<li>الأعمال المشتقة (Fan Art, Doujinshi) لا تُقبل إلا إذا كان صاحب العمل الأصلي يسمح بها صراحةً.</li>
+<li><strong>أعمال الذكاء الاصطناعي:</strong> أنت مسؤول عن التأكد من أن أداة الذكاء الاصطناعي التي استخدمتها تسمح باستخدام ناتجها في النشر، وأن ما كتبته لها من أوامر (Prompts) لا ينتهك حقوق غيرك. وتختلف الأحكام القانونية لحقوق الأعمال المولَّدة بالذكاء الاصطناعي من بلد لآخر.</li>
+<li>يُمنع تقليد فنان أو كاتب حيّ باسمه أو بأسلوبه الخاص لنسب العمل إليه أو لخداع القرّاء.</li>
+</ul>
+<div class="terms-warn"><p><strong>تحذير:</strong> نشر محتوى محمي بحقوق ملكية دون إذن يُعرّضك للمسؤولية القانونية الكاملة. المنصة غير مسؤولة عن أي تبعات قانونية.</p></div>
+</div>
+<div class="terms-section" id="ts4">
+<h2>🚫 4. المحتوى المحظور</h2>
+<p>يُمنع منعاً باتاً نشر أي من المحتويات التالية:</p>
+<ul>
+<li>⛔ أي محتوى جنسي يتعلق بالقاصرين أو يصوّرهم بشكل جنسي، بما في ذلك الصور والنصوص المولَّدة بالذكاء الاصطناعي. <strong>حظر مطلق وبلا استثناء.</strong></li>
+<li>🔞 المحتوى الجنسي الصريح، والإيحائي دون تصنيف واضح</li>
+<li>⚔️ المحتوى الذي يحرّض على العنف أو الكراهية أو التمييز</li>
+<li>🧑‍🎤 صور أو نصوص أو مقاطع مفبركة لأشخاص حقيقيين بقصد الإساءة إليهم أو انتحال شخصياتهم</li>
+<li>📚 أعمال منشورة تجارياً محمية بحقوق طبع ونشر دون إذن صاحبها</li>
+<li>🎭 انتحال هوية منشئين أو شخصيات أخرى</li>
+<li>💊 المحتوى الذي يروّج للمخدرات أو الأنشطة غير القانونية أو إيذاء النفس</li>
+<li>🔗 الروابط الضارة أو محاولات الاحتيال أو التصيد الإلكتروني</li>
+</ul>
+<p>الأعمال التي فيها رعب أو عنف شديد يجب التنبيه عليها بوضوح في وصفها بأنها <strong>للناضجين</strong>.</p>
+</div>
+<div class="terms-section" id="ts5">
+<h2>📤 5. شروط النشر</h2>
+<p>حتى يُقبل عملك على المنصة، يجب أن:</p>
+<ul>
+<li>يكون العمل <strong>أصلياً</strong> أو تملك حق نشره، وفق البند 3.</li>
+<li>تفصح عن طريقة إنتاجه (مولَّد بالذكاء الاصطناعي / بمساعدته / يدوي) وفق البند 2.</li>
+<li>يلتزم بقائمة المحتوى المحظور في البند 4، وأن ينبَّه على المحتوى الناضج.</li>
+<li>تُضاف علامة MangaVerse المائية على غلاف العمل تلقائياً عند الرفع، ولا يجوز إزالتها من نسخ المنصة.</li>
+<li>تتحمل مسؤولية دقة عنوان العمل ووصفه وتصنيفه.</li>
+</ul>
+<ul>
+<li>يحق للإدارة مراجعة أي عمل ورفضه أو حذفه إن خالف الشروط.</li>
+<li>يحق لك حذف أعمالك أو تعديلها في أي وقت.</li>
+<li>لا تضمن المنصة عدداً معيّناً من المشاهدات أو أي أرباح.</li>
+</ul>
+</div>
+<div class="terms-section" id="ts6">
+<h2>👤 6. مسؤولية المستخدم</h2>
+<p>أنت وحدك المسؤول عن أي محتوى تنشره، والتأكد من امتلاكك الحقوق الكاملة لنشره، والحفاظ على سرية بيانات حسابك.</p>
+<div class="terms-gold"><p>💡 عند ضغطك على "نشر العمل الآن"، تعتبر موافقاً تلقائياً على تحمّل المسؤولية القانونية الكاملة عن ذلك المحتوى.</p></div>
+</div>
+<div class="terms-section" id="ts7">
+<h2>⚖️ 7. إخلاء مسؤولية المنصة</h2>
+<ul>
+<li>المنصة <strong>لا تتحمل أي مسؤولية قانونية</strong> عن المحتوى الذي ينشره المستخدمون.</li>
+<li>المنصة تحتفظ بالحق الكامل في حذف أي محتوى مخالف دون إشعار مسبق.</li>
+<li>المنصة تحتفظ بالحق في تعليق أو إلغاء أي حساب يثبت انتهاكه لهذه الشروط.</li>
+</ul>
+<div class="terms-warn"><p><strong>مهم:</strong> أصحاب حقوق الملكية الفكرية يمكنهم التواصل معنا مباشرة لحذف أي محتوى منتهك فوراً.</p></div>
+</div>
+<div class="terms-section" id="ts8">
+<h2>🚩 8. الإبلاغ عن المخالفات</h2>
+<p>استخدم زر <strong>"🚩 الإبلاغ"</strong> الموجود في صفحة كل عمل. يُراجع فريق الإدارة جميع البلاغات ويتخذ الإجراء المناسب في أقرب وقت.</p>
+<p><strong>لأصحاب الحقوق:</strong> أرسلوا إلينا رابط العمل المخالف وما يثبت ملكيتكم له عبر وسيلة التواصل في البند 11، وسنراجع الطلب ونحذف المخالف دون تأخير.</p>
+</div>
+<div class="terms-section" id="ts9">
+<h2>🛡️ 9. العقوبات والجزاءات</h2>
+<ul>
+<li>⚠️ <strong>إنذار أول:</strong> تحذير رسمي وحذف المحتوى المخالف.</li>
+<li>🔴 <strong>انتهاك متكرر:</strong> تعليق الحساب مؤقتاً.</li>
+<li>⛔ <strong>انتهاك جسيم:</strong> حذف الحساب نهائياً وحظر دائم.</li>
+<li>⚖️ <strong>انتهاك قانوني:</strong> تزويد الجهات المعنية بالمعلومات اللازمة وفق القانون.</li>
+</ul>
+</div>
+<div class="terms-section" id="ts10">
+<h2>🔐 10. الخصوصية وبياناتك</h2>
+<ul>
+<li>نحفظ البيانات اللازمة لتشغيل حسابك: البريد الإلكتروني والاسم والصورة وأعمالك وتعليقاتك وإعجاباتك وقائمة قراءتك، على خدمات سحابية موثوقة.</li>
+<li>لا نبيع بياناتك الشخصية لأي جهة.</li>
+<li>الأعمال والتعليقات التي تنشرها تظهر للعموم بحسب إعدادات المنصة.</li>
+<li>يمكنك حذف حسابك من صفحة ملفك الشخصي، أو طلب حذف بياناتك عبر وسيلة التواصل في البند 11.</li>
+</ul>
+</div>
+<div class="terms-section" id="ts11">
+        <h2>📬 11. التواصل معنا</h2>
         <div style="background:var(--s2);border:1px solid var(--br);border-radius:12px;padding:1.3rem;text-align:center;margin-top:1rem;">
           <p style="font-weight:800;font-size:.95rem;margin-bottom:.4rem">📧 تواصل مع الإدارة</p>
           <p style="font-size:.83rem;color:var(--mu);margin-bottom:.7rem">إذا كنت صاحب حقوق ملكية وتجد محتوى منتهكاً، تواصل معنا فوراً.</p>
           <a href="/cdn-cgi/l/email-protection#e29b8d978c8391918d9783898983a2858f838b8ecc818d8f" style="color:var(--red);font-weight:700;font-size:.88rem"><span class="__cf_email__" data-cfemail="3b42544e555a4848544e5a50505a7b5c565a525715585456">[email&#160;protected]</span></a>
         </div>
       </div>
-    </div>
+</div>
     <div class="terms-footer">
       <label class="terms-agree-check">
         <input type="checkbox" id="terms-modal-cb" onchange="document.getElementById('terms-accept-btn').disabled=!this.checked">
@@ -5898,6 +5947,28 @@ if("serviceWorker" in navigator){
           شغوف بالكتابة والتصميم والاستقلالية — آمن بأن المبدع العربي يستحق مكاناً حقيقياً يعبّر فيه عن نفسه بحرية تامة، بعيداً عن القيود. فكانت MangaVerse ثمرة هذا الحلم.
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- ما هي MangaVerse -->
+  <div class="about-section">
+    <div class="about-section-title">🎯 ما هي MangaVerse؟</div>
+    <div class="vision-box" style="text-align:right">
+      <p>منصة عربية <strong>مخصصة بنسبة تقارب 90% للمانجا والروايات والكتب والقصص المولَّدة بالذكاء الاصطناعي</strong>، وتستقبل أيضاً الأعمال التي يصنعها أصحابها بأيديهم.</p>
+      <p>هنا مكان لكل صاحب فكرة بارعة لا يملك مهارة الرسم أو الكتابة: يقدّم الفكرة، ويتولى الذكاء الاصطناعي توليدها وإخراجها صوراً ونصوصاً، فتتحول فكرتك إلى عمل يُقرأ ويُشاهد.</p>
+      <p>مجتمع يرحّب بالإبداع بالذكاء الاصطناعي ويحمي صنّاعه من التنمّر، ونوضّح ذلك منذ البداية احتراماً لمن يفضّلون غيره.</p>
+      <p>كل ما تراه هنا أعمال لمبدعين مستقلين يملكون الموهبة والطموح، ولن تجد مانجا مشهورة أو معروفة، بل أعمالاً لا توجد في أي منصة أخرى. ولا يُقبل نشر عمل مشهور إلا بإذن صاحب الحق نفسه.</p>
+      <p>وقريباً نوسّع التصنيفات لتصبح المنصة شاملة: كتب فانتازيا، وقصص رعب قصيرة، وفكاهة، وغيرها.</p>
+    </div>
+  </div>
+
+  <!-- كيف بُنيت -->
+  <div class="about-section">
+    <div class="about-section-title">🤝 من بنى MangaVerse؟</div>
+    <div class="vision-box" style="text-align:right">
+      <p>الفكرة والرؤية والإدارة: <strong>يونس واقا</strong>. والبناء البرمجي للمنصة: بشراكة مع <strong>Claude</strong>، مساعد الذكاء الاصطناعي من شركة Anthropic.</p>
+      <p>يقدّم يونس الفكرة والتوجيه، ويتولى Claude كتابة الشيفرة وبناء المنصة. وهكذا تكون MangaVerse نفسها نموذجاً لما تدعو إليه: فكرة بشرية وتنفيذ بالذكاء الاصطناعي.</p>
+      <p style="font-size:.8rem;opacity:.75">MangaVerse مشروع مستقل وغير تابع لشركة Anthropic.</p>
     </div>
   </div>
 
@@ -6134,7 +6205,7 @@ if("serviceWorker" in navigator){
   <!-- MANIFESTO -->
   <div class="manifesto">
     <p class="manifesto-text">
-      "عندما يكتب <em>العقل الباطن</em>، تصمت الحقيقة"
+      "<em>الحلم كبير</em> والبداية من هنا"
     </p>
   </div>
 
@@ -6417,7 +6488,7 @@ if("serviceWorker" in navigator){
       </a>
     </div>
     <p>© 2026 MangaVerse — صُنع بـ ❤️ للمبدعين العرب | YOUNES OUAKKA</p>
-    <p style="margin-top:.6rem"><a href="#" onclick="viewTerms();return false" style="color:rgba(240,240,255,.3);font-size:.78rem;text-decoration:none" onmouseover="this.style.color='var(--gold)'" onmouseout="this.style.color='rgba(240,240,255,.3)'">📜 شروط الاستخدام وسياسة حقوق الملكية</a></p>
+    <p style="margin-top:.6rem"><a href="#" onclick="viewTerms();return false" style="color:rgba(240,240,255,.3);font-size:.78rem;text-decoration:none" onmouseover="this.style.color='var(--gold)'" onmouseout="this.style.color='rgba(240,240,255,.3)'">📜 شروط الاستخدام والنشر وسياسة حقوق الملكية</a></p>
   </footer>
 </div>
 
