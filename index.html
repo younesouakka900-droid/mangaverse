@@ -834,7 +834,7 @@ function workCard(w){
         ${isCS?'<button class="work-read-btn" style="background:rgba(232,25,44,.8);cursor:default">🔜 قريباً</button>':'<button class="work-read-btn">📖 قراءة</button>'}
         <button class="work-bk-btn ${isBookmarked?"bk-active":""}" onclick="event.stopPropagation();toggleBookmark('${w.id}')">🔖</button>
       </div>
-      <button class="wc-share-btn" onclick="shareWork(event,'${w.id}','${escapedTitle}')" title="مشاركة الرابط">🔗</button>
+      <button class="wc-share-btn" onclick="shareWork(event,'${w.id}',this.dataset.t)" data-t="${safeTitle}" title="مشاركة الرابط">🔗</button>
     </div>
     <div class="work-title">${safeTitle} ${w.authorVerified?'<span class="vbadge-sm">✦</span>':''} ${w.humanBadge?'<span style="font-size:.7rem;vertical-align:middle" title="إبداع بشري 100%">🧠✍️</span>':w.aiAssisted?'<span style="font-size:.7rem;vertical-align:middle" title="بمساعدة الذكاء الاصطناعي">🤖</span>':w.aiGenerated?'<span style="font-size:.7rem;vertical-align:middle" title="مُنشأ بالكامل بالذكاء الاصطناعي">⚙️</span>':''}</div>
     <div class="work-meta">
@@ -842,7 +842,7 @@ function workCard(w){
       <span style="color:var(--mu);font-size:.78rem">👁 ${w.views||0}</span>
       ${w.rating?`<span style="color:var(--gold)">⭐ ${Number(w.rating).toFixed(1)}</span>`:""}
     </div>
-    ${isAdmin()?`<button class="card-admin-del" onclick="event.stopPropagation();window.adminDeleteWork('${w.id}','${safeTitle}')" title="حذف (مدير)">🗑️</button>`:''}
+    ${isAdmin()?`<button class="card-admin-del" onclick="event.stopPropagation();window.adminDeleteWork('${w.id}',this.dataset.t)" data-t="${safeTitle}" title="حذف (مدير)">🗑️</button>`:''}
   </div>`;
 }
 
@@ -1043,7 +1043,7 @@ window.openWork=async id=>{
   // ✅ تعقيم جميع الروابط قبل الإدراج في HTML
   const _safeUrl=(url)=>{ if(!url) return ""; const u=String(url); return (u.startsWith("http://")||u.startsWith("https://"))?encodeURI(u):""; };
   if(w.fileType==="pdf" && w.fileUrl?.startsWith("http")){
-    ex+=`<a href="#" onclick="event.preventDefault();window._downloadFile(decodeURIComponent('${encodeURIComponent(w.fileUrl||'')}'),decodeURIComponent('${encodeURIComponent(w.fileName||w.title+'.pdf')}'))" class="wa-btn wa-download">${_dlLabel(w.type)}</a>`;
+    ex+=`<a href="#" onclick="event.preventDefault();window._downloadFile(this.dataset.u,this.dataset.f)" data-u="${sanitize(w.fileUrl||'')}" data-f="${sanitize(w.fileName||w.title+'.pdf')}" class="wa-btn wa-download">${_dlLabel(w.type)}</a>`;
   } else if(w.fileType==="link" && w.fileUrl?.startsWith("http")){
     ex+=`<a href="${_safeUrl(w.fileUrl)}" target="_blank" rel="noopener noreferrer" class="wa-btn wa-download">${_dlLabel(w.type)}</a>`;
   }
@@ -1564,7 +1564,7 @@ window.openAdminDashboard=async()=>{
           <div class="admin-row-meta">✍️ ${sanitize(w.authorName||"")} &nbsp;•&nbsp; 👁 ${w.views||0} &nbsp;•&nbsp; 💬 تعليقات</div>
         </div>
       </div>
-      <button class="admin-del-btn" onclick="window.adminDeleteWork('${d.id}','${sanitize(w.title||"")}')">🗑️ حذف</button>
+      <button class="admin-del-btn" onclick="window.adminDeleteWork('${d.id}',this.dataset.t)" data-t="${sanitize(w.title||"")}">🗑️ حذف</button>
     </div>`;
   }).join("");
   G("admin-works-list").innerHTML=worksHtml;
@@ -2011,7 +2011,7 @@ async function loadChatList() {
       return { id:d.id, other, otherUid, lastMsg:data.lastMsg||"", lastAt:data.lastAt, unread };
     }));
     G("chat-list-body").innerHTML = items.map(item => `
-      <div class="chat-list-item ${item.unread?'chat-unread':''}" onclick="openChatRoom('${item.otherUid}','${sanitize(item.other.name||item.otherUid)}','${item.id}')">
+      <div class="chat-list-item ${item.unread?'chat-unread':''}" onclick="openChatRoom('${item.otherUid}',this.dataset.n,'${item.id}')" data-n="${sanitize(item.other.name||item.otherUid)}">
         <div class="chat-av" style="${item.other.avatarUrl?`background-image:url(${_cleanUrl(item.other.avatarUrl)});background-size:cover;background-position:center`:'background:var(--red)'}">
           ${item.other.avatarUrl?"":(item.other.name||"?").substring(0,1).toUpperCase()}
         </div>
@@ -7500,6 +7500,8 @@ window.addEventListener("online",_onlineStatus);
 window.addEventListener("offline",_onlineStatus);
 
 // ── 3. واصل القراءة ──
+function _crEsc(s){return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function _crUrl(u){u=String(u||"").trim();if(!/^https?:\/\//i.test(u))return "";return u.replace(/["'<>`\\\s()]/g,c=>"%"+c.charCodeAt(0).toString(16).toUpperCase().padStart(2,"0"));}
 window.loadContinueReading = async () => {
   const CU=window.CU; if(!CU) return;
   const {db,getDocs,getDoc,doc,collection,query,where,orderBy,limit}=_fb(); if(!db) return;
@@ -7519,15 +7521,15 @@ window.loadContinueReading = async () => {
     list.innerHTML=valid.map(w=>{
       const pct=Math.min(w.progress.scrollPct||0,100);
       const ago=w.progress.updatedAt?.toDate?_crAgo(w.progress.updatedAt.toDate()):"";
-      const ch=w.progress.chapterTitle?`📖 ${w.progress.chapterTitle}`:"";
-      const cover=w.coverUrl?`<img class="cr-cover" src="${w.coverUrl}" alt="" loading="lazy">`:`<div class="cr-cover-def">${["رواية","كتاب"].includes(w.type)?"📖":"📚"}</div>`;
+      const ch=w.progress.chapterTitle?`📖 ${_crEsc(w.progress.chapterTitle)}`:"";
+      const cover=w.coverUrl?`<img class="cr-cover" src="${_crUrl(w.coverUrl)}" alt="" loading="lazy">`:`<div class="cr-cover-def">${["رواية","كتاب"].includes(w.type)?"📖":"📚"}</div>`;
       const isFinished = pct >= 95;
       const progressColor = isFinished ? '#10b981' : pct > 50 ? '#f59e0b' : 'var(--red)';
       return `<div class="cr-card" onclick="openWork('${w.id}')" style="position:relative;overflow:hidden">
         <div style="position:absolute;inset:0;background:linear-gradient(90deg,rgba(232,25,44,.03) ${pct}%,transparent ${pct}%);pointer-events:none;transition:all .5s"></div>
         ${cover}
         <div class="cr-info" style="flex:1;min-width:0">
-          <div class="cr-title">${w.title||"عمل"}</div>
+          <div class="cr-title">${_crEsc(w.title||"عمل")}</div>
           <div class="cr-meta">${ch?`<span>${ch}</span>`:""} ${ago?`<span style="opacity:.5">• ${ago}</span>`:""}</div>
           <div style="display:flex;align-items:center;gap:.6rem;margin-top:.4rem">
             <div class="cr-progress-wrap" style="flex:1"><div class="cr-progress-bar" style="width:${pct}%;background:${progressColor}"></div></div>
