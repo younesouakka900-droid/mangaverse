@@ -2865,7 +2865,7 @@ window.doSearch=()=>{
 };
 
 // ─── البحث المتقدم ───
-window._advFilters = { type:"all", genre:"all", status:"all", sort:"newest", rating:"all", humanOnly:false };
+window._advFilters = { type:"all", genre:"all", status:"all", sort:"newest", rating:"all", origin:"all" };
 
 window.toggleAdvFilters = () => {
   const panel = G("adv-filters-panel");
@@ -2877,7 +2877,7 @@ window.toggleAdvFilters = () => {
 };
 
 window.setAdvChip = (el, group) => {
-  const containerId = { type:"adv-type-chips", genre:"adv-genre-chips", status:"adv-status-chips", sort:"adv-sort-chips", rating:"adv-rating-chips" }[group];
+  const containerId = { type:"adv-type-chips", genre:"adv-genre-chips", status:"adv-status-chips", sort:"adv-sort-chips", rating:"adv-rating-chips", origin:"adv-origin-chips" }[group];
   G(containerId).querySelectorAll(".achip").forEach(c => c.classList.remove("active"));
   el.classList.add("active");
   window._advFilters[group] = el.dataset.val;
@@ -2892,9 +2892,9 @@ window.setAdvChip = (el, group) => {
 };
 
 window.resetAdvSearch = () => {
-  window._advFilters = { type:"all", genre:"all", status:"all", sort:"newest", rating:"all" };
+  window._advFilters = { type:"all", genre:"all", status:"all", sort:"newest", rating:"all", origin:"all" };
   // إعادة ضبط كل الـ chips
-  ["adv-type-chips","adv-genre-chips","adv-status-chips","adv-sort-chips","adv-rating-chips"].forEach(id => {
+  ["adv-type-chips","adv-genre-chips","adv-status-chips","adv-sort-chips","adv-rating-chips","adv-origin-chips"].forEach(id => {
     const container = G(id);
     if(!container) return;
     container.querySelectorAll(".achip").forEach((c,i) => c.classList.toggle("active", i===0));
@@ -2966,7 +2966,9 @@ window.loadWorksAdvanced = async (searchQ, filters) => {
     if(filters.genre  !== "all") works = works.filter(w => w.genre  === filters.genre);
     if(filters.status !== "all") works = works.filter(w => w.status === filters.status);
     if(filters.rating !== "all") works = works.filter(w => (w.rating||0) >= parseFloat(filters.rating));
-    if(filters.humanOnly) works = works.filter(w => w.humanBadge === true);
+    if(filters.origin === "human")  works = works.filter(w => w.humanBadge === true);
+  else if(filters.origin === "ai")    works = works.filter(w => w.aiAssisted === true);
+  else if(filters.origin === "aigen") works = works.filter(w => w.aiGenerated === true);
     if(filters.sort === "rating") works.sort((a,b)=>(b.rating||0)-(a.rating||0));
     if(searchQ){
       works = works.filter(w =>
@@ -5054,10 +5056,10 @@ body.light-mode .terms-warn p{color:#b91c1c}
 /* ═══ السلايدر: الغلاف يسارًا، والاسم والوصف يمينًا، والخلفية غلاف مموّه ═══ */
 .hslide{visibility:hidden;transition:opacity .45s ease,visibility 0s linear .45s}
 .hslide.active{visibility:visible;transition-delay:0s}
-.hslide .hs-bg{position:absolute;inset:-40px;background-size:cover;background-position:center;filter:blur(26px) brightness(.55) saturate(1.25);transform:scale(1.08)}
-.hslide::after{content:"";position:absolute;inset:0;background:linear-gradient(to top,rgba(8,8,15,.88) 0%,rgba(8,8,15,.35) 60%,rgba(8,8,15,.55) 100%);pointer-events:none}
+.hslide .hs-bg{position:absolute;inset:-40px;background-size:cover;background-position:center;filter:blur(24px) brightness(.82) saturate(1.35);transform:scale(1.08)}
+.hslide::after{content:"";position:absolute;inset:0;background:linear-gradient(to top,rgba(8,8,15,.78) 0%,rgba(8,8,15,.12) 55%,rgba(8,8,15,.3) 100%),linear-gradient(to left,rgba(8,8,15,.55) 0%,rgba(8,8,15,.2) 55%,rgba(8,8,15,0) 100%);pointer-events:none}
 .hslide-content{position:relative;z-index:2}
-.hs-row{display:flex;align-items:center;justify-content:center;gap:2.2rem;direction:rtl;height:100%;padding-top:1.5rem;padding-bottom:2.8rem;box-sizing:border-box}
+.hs-row{display:flex;align-items:center;justify-content:center;gap:2.2rem;direction:rtl;height:100%;padding:1.5rem 5rem 2.8rem;box-sizing:border-box}
 .hs-info{flex:1;min-width:0;max-width:560px}
 .hs-cover{flex:0 0 auto;height:100%;max-height:380px;aspect-ratio:3/4;border-radius:14px;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.65);border:1px solid rgba(255,255,255,.14);cursor:pointer}
 .hs-cover img{width:100%;height:100%;object-fit:cover;display:block}
@@ -5806,7 +5808,7 @@ if("serviceWorker" in navigator){
 <ul>
 <li>المنصة مكان لأصحاب الأفكار المبدعة الذين لا يملكون مهارة الرسم أو الكتابة: يقدّمون الفكرة، ويتولى الذكاء الاصطناعي إنتاجها صوراً ونصوصاً.</li>
 <li>باستخدامك المنصة، تقرّ بأنك تعلم أن أغلب ما فيها من أعمال أُنتج بالذكاء الاصطناعي، وتتقبّل ذلك.</li>
-<li><strong>الإفصاح عن طريقة الإنتاج:</strong> على الناشر أن يوضّح في وصف عمله إن كان مولَّداً بالكامل بالذكاء الاصطناعي، أو أُنجز بمساعدته، أو من صنعه اليدوي الكامل. ويُمنع ادّعاء أن عملاً مولَّداً بالذكاء الاصطناعي هو رسم أو كتابة يدوية.</li>
+<li><strong>الإفصاح عن طريقة الإنتاج:</strong> يختار الناشر "نوع الإبداع" في نموذج النشر: <em>إبداع بشري</em>، أو <em>بمساعدة AI</em>، أو <em>مُنشأ بالكامل بالذكاء الاصطناعي</em>، ويجب أن يكون اختياره صادقاً. ويُمنع ادّعاء "إبداع بشري" لعمل أُنتج بالذكاء الاصطناعي، وللإدارة تعديل التصنيف أو حذف العمل عند المخالفة.</li>
 <li><strong>مجتمع محترم:</strong> المنصة ترحّب بالإبداع بالذكاء الاصطناعي، ويُمنع التنمّر أو الإساءة أو التحريض على أي مبدع بسبب أدواته أو أسلوب عمله.</li>
 </ul>
 <div class="terms-gold"><p>💡 إن كنت لا ترغب في رؤية أعمال الذكاء الاصطناعي، فنوضّح لك ذلك منذ البداية احتراماً لاختيارك: أغلب محتوى هذه المنصة من هذا النوع.</p></div>
@@ -5844,7 +5846,7 @@ if("serviceWorker" in navigator){
 <p>حتى يُقبل عملك على المنصة، يجب أن:</p>
 <ul>
 <li>يكون العمل <strong>أصلياً</strong> أو تملك حق نشره، وفق البند 3.</li>
-<li>تفصح عن طريقة إنتاجه (مولَّد بالذكاء الاصطناعي / بمساعدته / يدوي) وفق البند 2.</li>
+<li>تختار "نوع الإبداع" الصحيح لعملك (إبداع بشري / بمساعدة AI / مُنشأ بالكامل بالذكاء الاصطناعي) وفق البند 2.</li>
 <li>يلتزم بقائمة المحتوى المحظور في البند 4، وأن ينبَّه على المحتوى الناضج.</li>
 <li>تُضاف علامة MangaVerse المائية على غلاف العمل تلقائياً عند الرفع، ولا يجوز إزالتها من نسخ المنصة.</li>
 <li>تتحمل مسؤولية دقة عنوان العمل ووصفه وتصنيفه.</li>
@@ -6422,10 +6424,14 @@ if("serviceWorker" in navigator){
             </div>
 
           </div>
-          <div style="margin-top:.8rem;padding:.65rem 1rem;background:rgba(16,185,129,.06);border:1px solid rgba(16,185,129,.2);border-radius:12px;display:flex;align-items:center;gap:.8rem;cursor:pointer" onclick="document.getElementById('adv-human-only').click()">
-            <input type="checkbox" id="adv-human-only" style="width:16px;height:16px;accent-color:#10b981;cursor:pointer" onclick="event.stopPropagation()" onchange="window._advFilters.humanOnly=this.checked;applyAdvSearch()">
-            <span style="font-size:.85rem;font-weight:700;color:#10b981">🧠✍️ إبداع بشري فقط</span>
-            <span style="background:rgba(16,185,129,.15);border:1px solid rgba(16,185,129,.3);color:#10b981;font-size:.62rem;font-weight:800;padding:.1rem .35rem;border-radius:20px;margin-right:auto">NO AI</span>
+          <div class="adv-filter-group" style="margin-top:.8rem">
+            <label>🤖 طريقة الإنتاج</label>
+            <div class="adv-chips" id="adv-origin-chips">
+              <button class="achip active" data-val="all" onclick="setAdvChip(this,'origin')">الكل</button>
+              <button class="achip" data-val="human" onclick="setAdvChip(this,'origin')">🧠✍️ إبداع بشري</button>
+              <button class="achip" data-val="ai" onclick="setAdvChip(this,'origin')">🤖 بمساعدة AI</button>
+              <button class="achip" data-val="aigen" onclick="setAdvChip(this,'origin')">⚙️ مُنشأ بالكامل بالذكاء الاصطناعي</button>
+            </div>
           </div>
           <div style="display:flex;justify-content:flex-end;margin-top:.8rem">
             <button onclick="resetAdvSearch()"  style="background:transparent;border:1px solid var(--br);color:var(--mu);font-family:'Tajawal';font-size:.82rem;padding:.4rem 1rem;border-radius:8px;cursor:pointer">🗑 إعادة ضبط</button>
