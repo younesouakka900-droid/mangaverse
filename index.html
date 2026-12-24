@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0">
 <title>MangaVerse | عالمك لقراءة المانجا والقصص المصورة</title>
 <meta name="description" content="منصة MangaVerse، وجهتك لاكتشاف وقراءة أحدث فصول المانجا والقصص المصورة المليئة بالتشويق والخيال. اقرأ وانشر أعمالك مجاناً بالعربية.">
 <meta property="og:site_name" content="MangaVerse">
@@ -30,10 +30,10 @@ window._downloadFile = async function(url, name){
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged, updateProfile,
-  GoogleAuthProvider, signInWithPopup, sendEmailVerification }
+  GoogleAuthProvider, signInWithPopup, sendEmailVerification, sendPasswordResetEmail }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import { getFirestore, doc, setDoc, getDoc, getDocs, addDoc, updateDoc, deleteDoc, collection,
-  query, orderBy, where, serverTimestamp, increment, arrayUnion, arrayRemove, limit, startAfter, onSnapshot }
+  query, orderBy, where, serverTimestamp, increment, arrayUnion, arrayRemove, limit, startAfter, onSnapshot, writeBatch, deleteField }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 // مرجع إلغاء الاشتراك في onSnapshot
@@ -189,6 +189,24 @@ window.isAdmin = isAdmin;
 let CU=null, CUD=null;
 window.CU=null; window.CUD=null; window._curPage="home";
 
+// ─── مشاهدة حقيقية: مرة كل 24 ساعة لكل قارئ (تفرضها قواعد Firestore) ───
+window._recordView=async(workId)=>{
+  if(!CU||!workId) return;
+  try{
+    const b=writeBatch(db);
+    b.set(doc(db,"views",workId+"_"+CU.uid),{uid:CU.uid,workId,at:serverTimestamp()});
+    b.update(doc(db,"works",workId),{views:increment(1)});
+    await b.commit();
+  }catch(e){ /* احتُسبت سابقاً أو القارئ هو صاحب العمل */ }
+};
+
+// ─── حذف الإيميلات القديمة من الوثائق العامة (يعمل مرة عند دخول المدير) ───
+async function scrubEmails(){
+  const snap=await getDocs(collection(db,"users"));
+  await Promise.all(snap.docs.filter(d=>"email" in d.data()).map(d=>updateDoc(d.ref,{email:deleteField()})));
+  await setDoc(doc(db,"users",CU.uid),{isAdmin:true},{merge:true});
+}
+
 // ─── AUTH STATE ───
 onAuthStateChanged(auth, async user=>{
   // ✅ أعلن أن Firebase Auth جاهز (للـ router)
@@ -197,6 +215,7 @@ onAuthStateChanged(auth, async user=>{
   clearProfileUI();
 
   CU=user; window.CU=user;
+  if(isAdmin()) scrubEmails().catch(e=>console.warn("scrubEmails",e));
   if(user){
     const s=await getDoc(doc(db,"users",user.uid));
     CUD=s.exists()?s.data():{};
@@ -295,7 +314,7 @@ window.doRegister=async()=>{
     const cr=await createUserWithEmailAndPassword(auth,email,pass);
     await updateProfile(cr.user,{displayName:name});
     await setDoc(doc(db,"users",cr.user.uid),{
-      name,email,username:"@"+name.toLowerCase().replace(/\s+/g,"_"),
+      name,username:"@"+name.toLowerCase().replace(/\s+/g,"_"),
       bio:"مبدع جديد في MangaVerse 🎨",location:"",
       avatarUrl:"",coverUrl:"",verified:false,
       emailVerified:false,
@@ -312,6 +331,26 @@ window.doRegister=async()=>{
     G("verify-email-addr").textContent = email;
   }catch(e){ toast(e.code==="auth/email-already-in-use"?"⚠️ الإيميل مستخدم بالفعل":"❌ "+e.message,"e"); }
   setBL("btn-reg",false);
+};
+
+// ─── PASSWORD RESET ───
+window.doResetPassword=async()=>{
+  const email=V("l-email");
+  if(!email) return toast("⚠️ اكتب بريدك الإلكتروني أولاً","w");
+  const btn=G("btn-reset");
+  if(btn) btn.disabled=true;
+  const sent="📧 إذا كان هذا البريد مسجلاً فسيصلك رابط لتعيين كلمة مرور جديدة (تفقد البريد المزعج)";
+  try{
+    auth.languageCode="ar";
+    await sendPasswordResetEmail(auth,email);
+    toast(sent);
+  }catch(e){
+    if(e.code==="auth/user-not-found") toast(sent);
+    else if(e.code==="auth/invalid-email") toast("⚠️ البريد الإلكتروني غير صالح","w");
+    else if(e.code==="auth/too-many-requests") toast("⚠️ محاولات كثيرة، حاول لاحقاً","w");
+    else toast("❌ تعذر إرسال الرابط، حاول مجدداً","e");
+  }
+  if(btn) btn.disabled=false;
 };
 
 // ─── LOGIN ───
@@ -367,7 +406,6 @@ window.doGoogleLogin = async () => {
     if(!snap.exists()){
       await setDoc(doc(db,"users",user.uid),{
         name: user.displayName||"مستخدم جوجل",
-        email: user.email,
         username: "@"+(user.displayName||"user").toLowerCase().replace(/\s+/g,"_"),
         bio:"مبدع جديد في MangaVerse 🎨",location:"",
         avatarUrl: user.photoURL||"",
@@ -868,11 +906,6 @@ window.openWork=async id=>{
   if(!snap.exists()){ window._openingWork=false; return; }
   const w={id,...snap.data()};
   window._wid=id; window._wd=w;
-  // ✅ تحديث المشاهدات في الخلفية — لا يوقف الدالة إذا فشل
-  Promise.all([
-    updateDoc(doc(db,"works",id),{views:increment(1)}),
-    w.authorId ? setDoc(doc(db,"users",w.authorId),{totalViews:increment(1)},{merge:true}) : Promise.resolve()
-  ]).catch(()=>{});
 
   G("wm-cover").innerHTML=w.coverUrl
     ?`<img src="${_cleanUrl(w.coverUrl)}" style="width:100%;height:100%;object-fit:cover;border-radius:12px;">`
@@ -2526,7 +2559,7 @@ window.openPublicProfile = async (uid) => {
 
     // ── بيانات ──
     const _ppPts = d.points !== undefined ? d.points : calcPoints(d);
-    const _ppEmail = d.email || (window.CU?.email) || "";
+    const _ppEmail = "";
     G("pp-name").innerHTML = glowName(sanitize(d.name||""), {...d, points:_ppPts, email:_ppEmail}, d.verified||false);
     G("pp-username").textContent   = d.username || "";
     G("pp-bio").textContent        = smartBio(d, _ppPts);
@@ -5186,6 +5219,7 @@ if("serviceWorker" in navigator){
       <input class="mi" id="l-email" type="email" placeholder="البريد الإلكتروني">
       <input class="mi" id="l-pass" type="password" placeholder="كلمة المرور">
       <button class="msub" id="btn-login" onclick="doLogin()">🔑 تسجيل الدخول</button>
+      <button type="button" id="btn-reset" onclick="doResetPassword()" style="display:block;margin:10px auto 0;background:none;border:0;color:inherit;opacity:.8;text-decoration:underline;cursor:pointer;font-family:inherit;font-size:.9rem">نسيت كلمة المرور؟</button>
     </div>
     <div class="mform" id="f-register">
       <input class="mi" id="r-name" type="text" placeholder="الاسم الكامل">
@@ -5889,7 +5923,7 @@ if("serviceWorker" in navigator){
 <h2>🔐 10. الخصوصية وبياناتك</h2>
 <ul>
 <li>نحفظ البيانات اللازمة لتشغيل حسابك: البريد الإلكتروني والاسم والصورة وأعمالك وتعليقاتك وإعجاباتك وقائمة قراءتك، على خدمات سحابية موثوقة.</li>
-<li>لا نبيع بياناتك الشخصية لأي جهة.</li>
+<li>تعرض المنصة إعلانات من أطراف ثالثة (شبكة Monetag)، وقد تستخدم هذه الشبكات ملفات تعريف الارتباط وبيانات تقنية عن جهازك ومتصفحك لعرض إعلانات مناسبة، وتخضع لسياساتها الخاصة. ولا نرسل إليها بريدك ولا بيانات حسابك.</li>
 <li>الأعمال والتعليقات التي تنشرها تظهر للعموم بحسب إعدادات المنصة.</li>
 <li>يمكنك حذف حسابك من صفحة ملفك الشخصي، أو طلب حذف بياناتك عبر وسيلة التواصل في البند 11.</li>
 </ul>
@@ -7840,6 +7874,11 @@ function open(o){
  o=o||{};if(!host)build();if(S)close(1,1);
  const chs=o.chapters&&o.chapters.length?o.chapters:null;
  S={o,chs,ci:Math.min(o.chapterIdx||0,chs?chs.length-1:0),pct:0,key:o.workId||o.title||'x',tok:0,tmr:[]};
+ // تُحتسب المشاهدة بعد 15 ثانية قراءة والصفحة ظاهرة
+ const me=S;let sec=0;const vt=setInterval(()=>{
+  if(S!==me){clearInterval(vt);return}
+  if(!document.hidden&&++sec>=15){clearInterval(vt);window._recordView&&window._recordView(String(o.workId||'').replace(/_audio$/,''))}
+ },1000);
  fonts();prevOv=document.body.style.overflow;document.body.style.overflow='hidden';
  host.style.display='block';R.classList.remove('hide');requestAnimationFrame(()=>R.classList.add('on'));
  try{history.pushState({mvr:1},'')}catch(e){}
@@ -8119,4 +8158,21 @@ window.openReader=async function(w){
     onProgress:function(p){window._mvSaveReadProgress(w,p)}});
 };
 </script>
-<script>(function(s){s.dataset.zone='12541642',s.src='https://n6wxm.com/vignette.min.js'})([document.documentElement, document.body].filter(Boolean).pop().appendChild(document.createElement('script')))</script>
+<script>
+/* Monetag Vignette: يُحمَّل بعد بقاء الزائر 12 ثانية، ولا يُحمَّل داخل القارئ ولا لحساب المدير */
+(function(){
+  var loaded=false;
+  function readerOpen(){var h=document.getElementById('mvr-host');return !!(h&&h.style.display!=='none');}
+  function adminUser(){try{return !!(window.isAdmin&&window.isAdmin());}catch(e){return false;}}
+  function load(){
+    if(loaded) return;
+    if(readerOpen()||adminUser()||document.hidden){ setTimeout(load,8000); return; }
+    loaded=true;
+    var s=document.createElement('script');
+    s.dataset.zone='12541642';
+    s.src='https://n6wxm.com/vignette.min.js';
+    (document.body||document.documentElement).appendChild(s);
+  }
+  setTimeout(load,12000);
+})();
+</script>
