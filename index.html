@@ -664,7 +664,7 @@ window.loadTrending = async () => {
     } else {
       const allWorks = tSnap.docs.map(d=>mvNorm({id:d.id,...d.data()}))
         .sort((a,b)=>(b.views||0)-(a.views||0))
-        .slice(0,6);
+        .slice(0,10);
       tGrid.innerHTML = allWorks.map((w,i) => `
         <div class="work-card trending-card" onclick="openWork('${w.id}')">
           <div class="work-thumb">
@@ -3553,6 +3553,15 @@ body.light-mode .stat-card{background:#fff;border-color:rgba(0,0,0,.08);}
 body.light-mode .p-av-ring.ring-new{opacity:.85;}
 body.light-mode .notif-drop{background:#fff;border-color:rgba(0,0,0,.1);}
 body.light-mode .fbtn{border-color:rgba(0,0,0,.15);color:#555;}
+#trending-grid{display:flex;gap:.8rem;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;padding-bottom:.6rem;scrollbar-width:none;}
+#trending-grid::-webkit-scrollbar{display:none;}
+#trending-grid > .trending-card{flex:0 0 150px;scroll-snap-align:start;}
+#trending-grid > .empty-state{flex:1;}
+.trend-nav{display:none;justify-content:flex-end;gap:.4rem;margin-bottom:.6rem;direction:rtl;}
+.trend-nav button{width:34px;height:34px;border-radius:50%;border:1.5px solid var(--br);background:transparent;color:var(--mu);font-size:1.3rem;cursor:pointer;}
+.trend-nav button:hover{border-color:var(--red);color:var(--red);}
+@media (hover:hover) and (min-width:700px){.trend-nav{display:flex;}#trending-grid > .trending-card{flex-basis:180px;}}
+body.light-mode #trending-sec{background:#f0f2f5 !important;}
 /* theme toggle btn */
 .theme-btn{background:transparent;border:1.5px solid var(--br);border-radius:8px;color:var(--w);cursor:pointer;font-size:1rem;padding:.42rem .7rem;transition:all .3s;line-height:1;}
 .theme-btn:hover{border-color:var(--gold);transform:rotate(20deg);}
@@ -6372,7 +6381,11 @@ if("serviceWorker" in navigator){
         </div>
         <button onclick="document.getElementById('browse-sec').scrollIntoView({behavior:'smooth'})" style="background:transparent;border:1.5px solid var(--br);color:var(--mu);padding:.45rem 1rem;border-radius:8px;font-family:'Tajawal';font-size:.83rem;cursor:pointer;transition:all .2s" onmouseover="this.style.borderColor='var(--red)';this.style.color='var(--red)'" onmouseout="this.style.borderColor='var(--br)';this.style.color='var(--mu)'">عرض الكل ←</button>
       </div>
-      <div id="trending-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:.8rem">
+      <div class="trend-nav">
+        <button type="button" aria-label="السابق" onclick="document.getElementById('trending-grid').scrollBy({left:480,behavior:'smooth'})">&#8250;</button>
+        <button type="button" aria-label="التالي" onclick="document.getElementById('trending-grid').scrollBy({left:-480,behavior:'smooth'})">&#8249;</button>
+      </div>
+      <div id="trending-grid" dir="rtl">
         <div class="empty-state"><span class="spin">⏳</span></div>
       </div>
 
@@ -6383,62 +6396,6 @@ if("serviceWorker" in navigator){
       </div>
       <div id="top-creators-list" style="display:flex;flex-direction:column;gap:.7rem;margin-bottom:2rem">
         <div class="empty-state"><span class="spin">⏳</span></div>
-      </div>
-
-      <!-- التصنيفات السريعة -->
-      <div style="margin-top:2rem;margin-bottom:1rem">
-        <span class="stag" style="margin-bottom:.3rem;display:inline-block">📂 تصفح</span>
-        <h2 class="stitle" style="margin:0">حسب التصنيف</h2>
-      </div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:.8rem;margin-bottom:2.5rem" id="genre-cards-grid">
-        <div class="genre-card" onclick="filterWorks(document.querySelector('.fbtn'),  'أكشن');document.getElementById('browse-sec').scrollIntoView({behavior:'smooth'})">
-          <div class="genre-card-icon">⚔️</div><div class="genre-card-name">أكشن</div>
-        </div>
-        <div class="genre-card" onclick="filterWorks(document.querySelector('.fbtn'),'رومانسي');document.getElementById('browse-sec').scrollIntoView({behavior:'smooth'})">
-          <div class="genre-card-icon">💕</div><div class="genre-card-name">رومانسي</div>
-        </div>
-        <div class="genre-card" onclick="filterWorks(document.querySelector('.fbtn'),'فانتازيا');document.getElementById('browse-sec').scrollIntoView({behavior:'smooth'})">
-          <div class="genre-card-icon">🧙</div><div class="genre-card-name">فانتازيا</div>
-        </div>
-        <div class="genre-card" onclick="filterWorks(document.querySelector('.fbtn'),'رعب');document.getElementById('browse-sec').scrollIntoView({behavior:'smooth'})">
-          <div class="genre-card-icon">👻</div><div class="genre-card-name">رعب</div>
-        </div>
-        <div class="genre-card" onclick="filterWorks(document.querySelector('.fbtn'),'خيال علمي');document.getElementById('browse-sec').scrollIntoView({behavior:'smooth'})">
-          <div class="genre-card-icon">🚀</div><div class="genre-card-name">خيال علمي</div>
-        </div>
-        <div class="genre-card" onclick="filterWorks(document.querySelector('.fbtn'),'ديستوبيا');document.getElementById('browse-sec').scrollIntoView({behavior:'smooth'})">
-          <div class="genre-card-icon">🌑</div><div class="genre-card-name">ديستوبيا</div>
-        </div>
-        <div class="genre-card" onclick="filterWorks(document.querySelector('.fbtn'),'كوميدي');document.getElementById('browse-sec').scrollIntoView({behavior:'smooth'})">
-          <div class="genre-card-icon">😂</div><div class="genre-card-name">كوميدي</div>
-        </div>
-        <div class="genre-card" onclick="filterWorks(document.querySelector('.fbtn'),'درامي');document.getElementById('browse-sec').scrollIntoView({behavior:'smooth'})">
-          <div class="genre-card-icon">🎭</div><div class="genre-card-name">درامي</div>
-        </div>
-        <div class="genre-card" onclick="filterWorks(document.querySelector('.fbtn'),'تراث عربي');document.getElementById('browse-sec').scrollIntoView({behavior:'smooth'})">
-          <div class="genre-card-icon">📜</div><div class="genre-card-name">تراث عربي</div>
-        </div>
-        <div class="genre-card" onclick="filterWorks(document.querySelector('.fbtn'),'فولكلور وأساطير');document.getElementById('browse-sec').scrollIntoView({behavior:'smooth'})">
-          <div class="genre-card-icon">🦅</div><div class="genre-card-name">فولكلور وأساطير</div>
-        </div>
-        <div class="genre-card" onclick="filterWorks(document.querySelector('.fbtn'),'إسلامي');document.getElementById('browse-sec').scrollIntoView({behavior:'smooth'})">
-          <div class="genre-card-icon">🕌</div><div class="genre-card-name">إسلامي</div>
-        </div>
-        <div class="genre-card" onclick="filterWorks(document.querySelector('.fbtn'),'واقعي');document.getElementById('browse-sec').scrollIntoView({behavior:'smooth'})">
-          <div class="genre-card-icon">🌍</div><div class="genre-card-name">واقعي</div>
-        </div>
-        <div class="genre-card" onclick="filterWorks(document.querySelector('.fbtn'),'ملحمي');document.getElementById('browse-sec').scrollIntoView({behavior:'smooth'})">
-          <div class="genre-card-icon">🗡️</div><div class="genre-card-name">ملحمي</div>
-        </div>
-        <div class="genre-card" onclick="filterWorks(document.querySelector('.fbtn'),'مأساوي');document.getElementById('browse-sec').scrollIntoView({behavior:'smooth'})">
-          <div class="genre-card-icon">💔</div><div class="genre-card-name">مأساوي</div>
-        </div>
-        <div class="genre-card" onclick="filterWorks(document.querySelector('.fbtn'),'ساخر');document.getElementById('browse-sec').scrollIntoView({behavior:'smooth'})">
-          <div class="genre-card-icon">🃏</div><div class="genre-card-name">ساخر</div>
-        </div>
-        <div class="genre-card" onclick="filterWorks(document.querySelector('.fbtn'),'ظلامي داكن');document.getElementById('browse-sec').scrollIntoView({behavior:'smooth'})">
-          <div class="genre-card-icon">🖤</div><div class="genre-card-name">ظلامي داكن</div>
-        </div>
       </div>
 
     </div>
