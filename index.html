@@ -2207,6 +2207,8 @@ async function loadChatList() {
       G("chat-list-body").innerHTML = '<div class="empty-state">💬 لا توجد محادثات بعد<br><small style="color:var(--mu);font-size:.8rem">ابدأ محادثة من صفحة أي مبدع</small></div>';
       return;
     }
+    // الأحدث أولاً
+    const sortedDocs = [...snap.docs].sort((a,b)=>(b.data().lastAt?.toMillis?.()||0)-(a.data().lastAt?.toMillis?.()||0));
     const items = await Promise.all(sortedDocs.map(async d => {
       const data = d.data();
       const otherUid = data.members.find(m => m !== CU.uid);
