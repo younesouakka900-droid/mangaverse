@@ -61,6 +61,23 @@ window.mvMatch = (w,v) => {
   if(o) return w.genre===o[0] && (!o[1] || w.subGenre===o[1]);
   return w.genre===v || w.subGenre===v || w.type===v;
 };
+// أقسام الصوتيات وفروعها (الفرع يُحفظ في حقل genre)
+window.MV_AUDIO = Object.fromEntries(Object.entries({
+  "كتاب صوتي":"إسلامية,تنمية ذاتية,تاريخ,سير وتراجم,علوم,فلسفة,علم نفس,أعمال ومال,صحة,تقنية,أدب,لغات",
+  "رواية صوتية":"رعب,غموض,جريمة,رومانسية,خيال,خيال علمي,مغامرات,تاريخية,اجتماعية,دراما",
+  "قصة صوتية":"أطفال,قبل النوم,واقعية,تراثية وشعبية,قصص الأنبياء,عبر وحكم,قصيرة",
+  "كوميديا صوتية":"نكت,مواقف مضحكة,اسكتشات,مقالب,ألغاز",
+  "إسلاميات صوتية":"تلاوات,تفسير,حديث,سيرة نبوية,أدعية وأذكار,خطب ودروس",
+  "بودكاست":"حوارات,ثقافة,مجتمع,ريادة أعمال,رياضة,أخبار",
+  "شعر وخواطر صوتية":"شعر فصيح,شعر شعبي وزجل,خواطر,إلقاء",
+  "تعليمي صوتي":"دروس مدرسية,دروس جامعية,تعلم اللغات,مهارات"
+}).map(([k,v])=>[k,[...v.split(","),"أخرى"]]));
+window.mvGenresFor = p => {
+  const a = MV_AUDIO[document.getElementById(p+"-type").value];
+  mvFill(document.getElementById(p+"-genre"), a || Object.keys(MV_GENRES), a ? "اختر الفرع" : "اختر النوع");
+  mvSubs(p);
+};
+
 window.mvFill = (sel, list, first) => {
   sel.innerHTML = "";
   sel.add(new Option(first,""));
@@ -93,6 +110,12 @@ document.addEventListener("DOMContentLoaded",()=>{
     mvFill(document.getElementById(p+"-genre"), Object.keys(MV_GENRES), "اختر النوع");
     document.getElementById(p+"-genre").addEventListener("change",()=>mvSubs(p));
     mvSubs(p);
+    const t=document.getElementById(p+"-type");
+    [...t.options].filter(o=>MV_AUDIO[o.value||o.text]).forEach(o=>o.remove());
+    const og=document.createElement("optgroup"); og.label="🎧 صوتيات";
+    Object.keys(MV_AUDIO).forEach(k=>og.appendChild(new Option(k,k)));
+    t.appendChild(og);
+    t.addEventListener("change",()=>mvGenresFor(p));
   });
   const box=document.getElementById("adv-genre-chips");
   Object.keys(MV_GENRES).forEach(g=>{
@@ -655,7 +678,7 @@ window.doPublish=async()=>{
     await setDoc(doc(db,"users",CU.uid),{worksCount:increment(1)},{merge:true});
     updateUserPoints(CU.uid);
     ["w-title","w-desc","w-url","w-support","w-audio","w-rss","w-trailer","w-novel-content"].forEach(id=>{const el=G(id);if(el)el.value="";});
-    ["w-cover-file","w-pdf-file","w-pages","w-type","w-genre","w-warning"].forEach(id=>{const el=G(id);if(el)el.value="";}); mvSubs("w"); document.getElementById("w-creation-type") && (document.getElementById("w-creation-type").value=""); if(typeof resetCreationType==="function") resetCreationType();
+    ["w-cover-file","w-pdf-file","w-pages","w-type","w-genre","w-warning"].forEach(id=>{const el=G(id);if(el)el.value="";}); mvGenresFor("w"); document.getElementById("w-creation-type") && (document.getElementById("w-creation-type").value=""); if(typeof resetCreationType==="function") resetCreationType();
     const ws=G("w-status"); if(ws) ws.value="مستمر";
     G("cover-prev")?.style&&(G("cover-prev").style.display="none");
     G("pages-count").textContent="";
@@ -785,7 +808,7 @@ window.MV_SHELVES = [
 ];
 window.mvTypes = k => MV_SHELVES.find(x=>x.key===k)?.types || [k];
 window.mvInType = (w,k) => k==="صوتيات"
-  ? !!(["قصة صوتية","بودكاست"].includes(w.type) || w.audioUrl || w.rssUrl)
+  ? !!(MV_AUDIO[w.type] || w.audioUrl || w.rssUrl)
   : mvTypes(k).includes(w.type);
 window._wseq = 0;
 window._gridAll = false;
@@ -798,6 +821,35 @@ function mvTypeQuery(k){
 function mvSorted(snap){
   return snap.docs.map(d=>mvNorm({id:d.id,...d.data()}))
     .sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
+}
+// أزرار الأقسام والفروع: لا يظهر إلا ما فيه أعمال
+window._aSec=""; window._aSub="";
+function mvAudioBar(grid, works){
+  let bar=G("audio-chips");
+  if(window._filterType!=="صوتيات"){ bar?.remove(); window._aSec=window._aSub=""; return works; }
+  if(!bar){ bar=document.createElement("div"); bar.id="audio-chips"; grid.before(bar); }
+  bar.innerHTML="";
+  const row=(list,cur,pick)=>{
+    if(!list.length) return;
+    const r=document.createElement("div");
+    r.style.cssText="display:flex;gap:.4rem;overflow-x:auto;padding:.3rem 0";
+    ["",...list].forEach(v=>{
+      const b=document.createElement("button");
+      b.type="button"; b.className="achip"+(v===cur?" active":""); b.textContent=v||"الكل";
+      b.style.whiteSpace="nowrap";
+      b.onclick=()=>{ pick(v); loadWorks(window._filterGenre, window._searchQ); };
+      r.appendChild(b);
+    });
+    bar.appendChild(r);
+  };
+  const has=(list,key)=>list.filter(v=>works.some(w=>w[key]===v));
+  row(has(Object.keys(MV_AUDIO),"type"), window._aSec, v=>{window._aSec=v; window._aSub="";});
+  if(window._aSec){
+    works=works.filter(w=>w.type===window._aSec);
+    row(has(MV_AUDIO[window._aSec],"genre"), window._aSub, v=>window._aSub=v);
+    if(window._aSub) works=works.filter(w=>w.genre===window._aSub);
+  }
+  return works;
 }
 window.mvShowAll = key => {
   window._gridAll = key==="all";
@@ -863,6 +915,7 @@ window.loadWorks=async(filterGenre="all", searchQ="", append=false)=>{
     // فلتر النوع (تبويبات)
     if(window._filterType && window._filterType !== "all")
       works = works.filter(w => mvInType(w, window._filterType));
+    works = mvAudioBar(grid, works);
     // فلتر النوع الأدبي (Genre)
     if(filterGenre!=="all") works=works.filter(w=>mvMatch(w,filterGenre));
     if(searchQ){
@@ -1261,9 +1314,10 @@ window.openWork=async id=>{
   } else if(w.audioUrl&&audioPlayer){
     audioPlayer.style.display="block";
     if(G("audio-track-name")) G("audio-track-name").textContent=w.title||"";
-    const isDirect=/\.(mp3|ogg|wav|m4a|aac)(\?|$)/i.test(w.audioUrl)||w.audioUrl.includes("supabase");
-    if(isDirect){const ae=G("wm-audio-el");if(ae)ae.src=w.audioUrl;if(G("audio-html5-wrap"))G("audio-html5-wrap").style.display="block";if(G("audio-external-wrap"))G("audio-external-wrap").style.display="none";}
-    else{const eb=G("audio-ext-btn");if(eb)eb.href=w.audioUrl;if(G("audio-external-wrap"))G("audio-external-wrap").style.display="block";if(G("audio-html5-wrap"))G("audio-html5-wrap").style.display="none";}
+    if(G("audio-html5-wrap")) G("audio-html5-wrap").style.display="none";
+    if(G("audio-external-wrap")) G("audio-external-wrap").style.display="block";
+    const eb=G("audio-ext-btn");
+    if(eb){ eb.href=_safeUrl(w.audioUrl); eb.textContent="▶️ تشغيل"; eb.onclick=e=>{e.preventDefault(); mvPlay(w.audioUrl,_plain(w.title));}; }
   }
   if(w.audioUrl) ex+=`<a href="${_safeUrl(w.audioUrl)}" target="_blank" rel="noopener noreferrer" class="wa-btn wa-audio">🎧 استمع</a>`;
   if(w.trailerUrl) ex+=`<a href="${_safeUrl(w.trailerUrl)}" target="_blank" rel="noopener noreferrer" class="wa-btn wa-trailer">🎬 مشاهدة العرض</a>`;
@@ -1380,6 +1434,7 @@ window.openEditWork=w=>{
   G("ew-trailer").value = w.trailerUrl||"";
   G("ew-status").value  = w.status||"مستمر";
   G("ew-type").value    = w.type||"";
+  mvGenresFor("ew");
   G("ew-genre").value   = w.genre||"";
   mvSubs("ew", w.subGenre||"");
   G("ew-warning").value = w.warning||"";
@@ -7856,11 +7911,8 @@ window.playPodcastEp=(el,audioUrl,epTitle)=>{
   const ae=document.getElementById("podcast-audio-el"),np=document.getElementById("podcast-now-playing");
   if(np)np.textContent="▶ "+epTitle;
   if(!audioUrl){ if(np) np.textContent="⚠️ هذه الحلقة بلا ملف صوتي في خلاصة RSS"; return; }
-  if(ae){
-    ae.onerror=()=>{ if(!np) return; np.textContent="⚠️ تعذّر تشغيل الملف — ";
-      const a=document.createElement("a"); a.href=/^https?:/i.test(audioUrl)?audioUrl:"#"; a.target="_blank"; a.rel="noopener"; a.textContent="افتح الرابط"; np.appendChild(a); };
-    ae.src=audioUrl; ae.play().catch(()=>{});
-  }
+  if(ae) ae.style.display="none";
+  mvPlay(audioUrl, epTitle);
 };
 
 // ── 8. رفع ملف صوتي ──
@@ -8289,9 +8341,8 @@ function hook(){
 hook();addEventListener('load',hook);
 document.addEventListener('click',e=>{
  const a=e.target.closest&&e.target.closest('a.wa-audio');if(!a)return;
- const u=a.href;if(!AUD.test(u)&&!/supabase/.test(u))return;
- e.preventDefault();e.stopPropagation();const w=window._wd||{};
- open({mode:'audio',audioUrl:u,title:w.title||'مقطع صوتي',cover:w.coverUrl,workId:(w.id||u)+'_audio'});
+  e.preventDefault();e.stopPropagation();const w=window._wd||{};
+ window.mvPlay(a.href,w.title||'مقطع صوتي');
 },true);
 })();
 
@@ -8379,3 +8430,56 @@ window.openReader=async function(w){
   #m-work .wm-body{grid-template-columns:minmax(0,1fr);gap:1rem}
 }
 </style>
+
+<style>
+#mv-player{position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#14111f;color:#fff;border-top:1px solid #8b5cf6;padding:.5rem .7rem calc(.5rem + env(safe-area-inset-bottom,0px));direction:rtl}
+#mv-player .r{display:flex;align-items:center;gap:.5rem;margin-bottom:.35rem}
+#mv-player .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.85rem}
+#mv-player button,#mv-player a{background:none;border:1px solid #4c3d80;color:#fff;border-radius:8px;padding:.2rem .6rem;text-decoration:none;font-size:.8rem}
+#mv-player audio,#mv-player iframe{width:100%;border:0;display:block}
+body:has(#m-chat-room.open) #mv-player{display:none}
+</style>
+<script>
+// ─── المشغّل الثابت ───
+(()=>{
+  function source(u){
+    let m;
+    if(m=u.match(/drive\.google\.com\/(?:file\/d\/|(?:open|uc)\?(?:[^#]*&)?id=)([\w-]+)/)) return {frame:`https://drive.google.com/file/d/${m[1]}/preview`,h:90};
+    if(m=u.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|embed\/))([\w-]{11})/)) return {frame:`https://www.youtube.com/embed/${m[1]}?autoplay=1`,h:180};
+    if(/^https:\/\/(www\.)?soundcloud\.com\//.test(u)) return {frame:`https://w.soundcloud.com/player/?auto_play=true&url=${encodeURIComponent(u)}`,h:120};
+    if(m=u.match(/archive\.org\/details\/([^/?#]+)/)) return {frame:`https://archive.org/embed/${m[1]}`,h:90};
+    if(/dropbox\.com/.test(u)){ const d=new URL(u); d.searchParams.delete("dl"); d.searchParams.set("raw","1"); return {audio:d.href}; }
+    return {audio:u};
+  }
+  let box;
+  const close=()=>{ box?.querySelector("audio")?.pause(); box?.remove(); box=null; };
+  window.mvPlay=(url,title)=>{
+    if(!/^https?:\/\//i.test(url||"")) return;
+    close();
+    const src=source(url), el=(tag,text)=>{const x=document.createElement(tag); if(text) x.textContent=text; return x;};
+    box=el("div"); box.id="mv-player";
+    const row=el("div"); row.className="r";
+    const t=el("div",title||"مقطع صوتي"); t.className="t";
+    const link=el("a","↗"); link.href=url; link.target="_blank"; link.rel="noopener"; link.title="فتح المصدر";
+    const x=el("button","✕"); x.onclick=close;
+    row.append(t,link,x); box.appendChild(row);
+    if(src.frame){
+      const f=el("iframe"); f.src=src.frame; f.height=src.h; f.allow="autoplay; encrypted-media";
+      box.appendChild(f);
+    }else{
+      const a=el("audio"), key="mvpos:"+url; a.controls=true; a.src=src.audio;
+      const speed=el("button","1×");
+      speed.onclick=()=>{ const v=[1,1.25,1.5,2,.75]; a.playbackRate=v[(v.indexOf(a.playbackRate)+1)%v.length]; speed.textContent=a.playbackRate+"×"; };
+      row.insertBefore(speed,link);
+      a.onloadedmetadata=()=>{ try{ const p=+localStorage.getItem(key); if(p>0 && p<a.duration-5) a.currentTime=p; }catch(e){} };
+      let last=0;
+      const save=()=>{ try{ localStorage.setItem(key,a.ended?0:a.currentTime); }catch(e){} };
+      a.ontimeupdate=()=>{ if(Date.now()-last>5000){ last=Date.now(); save(); } };
+      a.onpause=a.onended=save;
+      a.onerror=()=>{ t.textContent="⚠️ تعذّر التشغيل، افتح المصدر ↗"; };
+      box.appendChild(a); a.play().catch(()=>{});
+    }
+    document.body.appendChild(box);
+  };
+})();
+</script>
