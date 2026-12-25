@@ -63,15 +63,27 @@ window.mvMatch = (w,v) => {
 };
 // أقسام الصوتيات وفروعها (الفرع يُحفظ في حقل genre)
 window.MV_AUDIO = Object.fromEntries(Object.entries({
-  "كتاب صوتي":"إسلامية,تنمية ذاتية,تاريخ,سير وتراجم,علوم,فلسفة,علم نفس,أعمال ومال,صحة,تقنية,أدب,لغات",
   "رواية صوتية":"رعب,غموض,جريمة,رومانسية,خيال,خيال علمي,مغامرات,تاريخية,اجتماعية,دراما",
-  "قصة صوتية":"أطفال,قبل النوم,واقعية,تراثية وشعبية,قصص الأنبياء,عبر وحكم,قصيرة",
+  "كتاب صوتي":"إسلامية,تنمية ذاتية,تاريخ,سير وتراجم,علوم,فلسفة,علم نفس,أعمال ومال,صحة,تقنية,أدب,لغات",
+  "قصة صوتية":"أطفال,قبل النوم,تراثية وشعبية,قصص الأنبياء,عبر وحكم,قصيرة",
+  "قصص واقعية":"تجارب شخصية,مؤثرة,غريبة,نجاح وكفاح",
+  "جرائم صوتية":"جرائم حقيقية,ألغاز غير محلولة,تحقيقات",
   "كوميديا صوتية":"نكت,مواقف مضحكة,اسكتشات,مقالب,ألغاز",
-  "إسلاميات صوتية":"تلاوات,تفسير,حديث,سيرة نبوية,أدعية وأذكار,خطب ودروس",
-  "بودكاست":"حوارات,ثقافة,مجتمع,ريادة أعمال,رياضة,أخبار",
   "شعر وخواطر صوتية":"شعر فصيح,شعر شعبي وزجل,خواطر,إلقاء",
+  "بودكاست":"حوارات,ثقافة,مجتمع,ريادة أعمال,رياضة",
+  "أخبار صوتية":"عامة,تقنية,رياضة,فن وثقافة",
+  "ملخصات أفلام":"رعب,أكشن,دراما,خيال علمي,كوميديا",
+  "ملخصات أنمي":"أكشن,مغامرات,خيال,دراما,رعب",
+  "ملخصات كتب":"تنمية ذاتية,أعمال ومال,علم نفس,تاريخ,دينية",
+  "ملخصات روايات":"رعب,رومانسية,غموض,كلاسيكيات",
+  "تحليل وتلخيص":"أفلام ومسلسلات,كتب,أحداث,شخصيات",
+  "إسلاميات صوتية":"تلاوات,تفسير,حديث,سيرة نبوية,أدعية وأذكار,خطب ودروس",
   "تعليمي صوتي":"دروس مدرسية,دروس جامعية,تعلم اللغات,مهارات"
 }).map(([k,v])=>[k,[...v.split(","),"أخرى"]]));
+// الاسم الظاهر لكل قسم
+window.mvLabel = k => "🎧 " + ({"رواية صوتية":"روايات","كتاب صوتي":"كتب","قصة صوتية":"قصص","جرائم صوتية":"جرائم","كوميديا صوتية":"نكت وكوميديا","شعر وخواطر صوتية":"شعر وخواطر","أخبار صوتية":"أخبار","إسلاميات صوتية":"إسلاميات","تعليمي صوتي":"تعليمي"}[k] || k);
+// عمل صوتي: قسم صوتي، أو رابط صوت بلا محتوى مكتوب
+window.mvIsAudio = w => !!(MV_AUDIO[w.type] || ((w.audioUrl||w.rssUrl) && !w.fileUrl && !w.novelContent && !w.pages?.length));
 window.mvGenresFor = p => {
   const a = MV_AUDIO[document.getElementById(p+"-type").value];
   mvFill(document.getElementById(p+"-genre"), a || Object.keys(MV_GENRES), a ? "اختر الفرع" : "اختر النوع");
@@ -113,7 +125,7 @@ document.addEventListener("DOMContentLoaded",()=>{
     const t=document.getElementById(p+"-type");
     [...t.options].filter(o=>MV_AUDIO[o.value||o.text]).forEach(o=>o.remove());
     const og=document.createElement("optgroup"); og.label="🎧 صوتيات";
-    Object.keys(MV_AUDIO).forEach(k=>og.appendChild(new Option(k,k)));
+    Object.keys(MV_AUDIO).forEach(k=>og.appendChild(new Option(mvLabel(k),k)));
     t.appendChild(og);
     t.addEventListener("change",()=>mvGenresFor(p));
   });
@@ -801,15 +813,15 @@ window._noMore     = false;
 // ─── رفوف أعمال المنصة ───
 window.MV_SHELVES = [
   {key:"رواية", title:"الروايات"}, {key:"قصة قصيرة", title:"القصص القصيرة"},
-  {key:"صوتيات", title:"البودكاست والقصص الصوتية"}, {key:"كتاب", title:"الكتب"},
+  {key:"صوتيات", title:"🎧 صوتيات"}, {key:"كتاب", title:"الكتب"},
   {key:"مانجا وويبتون", title:"المانجا والويبتون", types:["مانجا","ويبتون"]},
   {key:"رواية مصورة", title:"الروايات المصورة"}, {key:"مجلة", title:"المجلات"},
   {key:"كتب محظورة", title:"كتب محظورة"}
 ];
 window.mvTypes = k => MV_SHELVES.find(x=>x.key===k)?.types || [k];
 window.mvInType = (w,k) => k==="صوتيات"
-  ? !!(MV_AUDIO[w.type] || w.audioUrl || w.rssUrl)
-  : mvTypes(k).includes(w.type);
+  ? mvIsAudio(w)
+  : mvTypes(k).includes(w.type) && !mvIsAudio(w);
 window._wseq = 0;
 window._gridAll = false;
 function mvTypeQuery(k){
@@ -829,24 +841,22 @@ function mvAudioBar(grid, works){
   if(window._filterType!=="صوتيات"){ bar?.remove(); window._aSec=window._aSub=""; return works; }
   if(!bar){ bar=document.createElement("div"); bar.id="audio-chips"; grid.before(bar); }
   bar.innerHTML="";
-  const row=(list,cur,pick)=>{
-    if(!list.length) return;
+  const row=(list,cur,pick,label)=>{
     const r=document.createElement("div");
-    r.style.cssText="display:flex;gap:.4rem;overflow-x:auto;padding:.3rem 0";
+    r.style.cssText="display:flex;flex-wrap:wrap;gap:.4rem;padding:.35rem 0";
     ["",...list].forEach(v=>{
       const b=document.createElement("button");
-      b.type="button"; b.className="achip"+(v===cur?" active":""); b.textContent=v||"الكل";
-      b.style.whiteSpace="nowrap";
+      b.type="button"; b.className="achip"+(v===cur?" active":""); b.textContent=v?label(v):"🎧 الكل";
       b.onclick=()=>{ pick(v); loadWorks(window._filterGenre, window._searchQ); };
       r.appendChild(b);
     });
     bar.appendChild(r);
   };
-  const has=(list,key)=>list.filter(v=>works.some(w=>w[key]===v));
-  row(has(Object.keys(MV_AUDIO),"type"), window._aSec, v=>{window._aSec=v; window._aSub="";});
+  const h=document.createElement("h3"); h.textContent="🎧 صوتيات"; bar.appendChild(h);
+  row(Object.keys(MV_AUDIO), window._aSec, v=>{window._aSec=v; window._aSub="";}, mvLabel);
   if(window._aSec){
     works=works.filter(w=>w.type===window._aSec);
-    row(has(MV_AUDIO[window._aSec],"genre"), window._aSub, v=>window._aSub=v);
+    row(MV_AUDIO[window._aSec], window._aSub, v=>window._aSub=v, v=>"🎧 "+v);
     if(window._aSub) works=works.filter(w=>w.genre===window._aSub);
   }
   return works;
@@ -862,14 +872,15 @@ async function mvShelves(grid, seq){
   try{
     const snap = await getDocs(query(collection(db,"works"), orderBy("createdAt","desc"), limit(80)));
     if(seq!==window._wseq) return;
-    const works = mvSorted(snap);
-    if(!works.length){ grid.innerHTML='<div class="empty-state">📭 لا توجد أعمال بعد</div>'; return; }
+    const all = mvSorted(snap);
+    const works = all.filter(w=>!mvIsAudio(w));
+    if(!all.length){ grid.innerHTML='<div class="empty-state">📭 لا توجد أعمال بعد</div>'; return; }
     const shelf = (title,list,key) => !list.length ? "" : `<div class="shelf">
       <div class="shelf-head"><h3>${title}</h3>${key?`<button type="button" onclick="mvShowAll('${key}')">عرض الكل</button>`:""}</div>
       <div class="shelf-row">${list.slice(0,12).map(w=>workCard(w)).join("")}</div></div>`;
     grid.classList.add("shelves-mode");
     grid.innerHTML = shelf("أُضيف حديثاً", works)
-      + MV_SHELVES.map(x=>shelf(x.title, works.filter(w=>mvInType(w,x.key)), x.key)).join("")
+      + MV_SHELVES.map(x=>shelf(x.title, all.filter(w=>mvInType(w,x.key)), x.key)).join("")
       + `<button type="button" class="shelf-all" onclick="mvShowAll('all')">عرض كل الأعمال</button>`;
   }catch(e){
     if(seq===window._wseq) grid.innerHTML=`<div class="empty-state">❌ خطأ: ${e.message||e}</div>`;
@@ -915,6 +926,8 @@ window.loadWorks=async(filterGenre="all", searchQ="", append=false)=>{
     // فلتر النوع (تبويبات)
     if(window._filterType && window._filterType !== "all")
       works = works.filter(w => mvInType(w, window._filterType));
+    // الصوتيات في قسمها فقط (تبقى ظاهرة في البحث)
+    if(type==="all" && !searchQ) works = works.filter(w=>!mvIsAudio(w));
     works = mvAudioBar(grid, works);
     // فلتر النوع الأدبي (Genre)
     if(filterGenre!=="all") works=works.filter(w=>mvMatch(w,filterGenre));
@@ -1082,7 +1095,7 @@ function workCard(w){
   const safeStatus = sanitize(w.status||"مستمر");
   const safeGenre  = sanitize(w.genre||"");
   const escapedTitle = safeTitle.replace(/'/g,"\\'");
-  return `<div class="work-card ${isCS?'coming-soon-card ':'' }" onclick="${isCS?'openWork(\''+w.id+'\')'  :'openWork(\''+w.id+'\')'}">
+  return `<div class="work-card ${mvIsAudio(w)?'mv-audio ':''}${isCS?'coming-soon-card ':'' }" onclick="${isCS?'openWork(\''+w.id+'\')'  :'openWork(\''+w.id+'\')'}">
     <div class="work-thumb">
       ${w.coverUrl?`<img loading="lazy" src="${_cleanUrl(w.coverUrl)}" alt="${safeTitle}">`:`<div class="work-thumb-def">📚</div>`}
       <div class="work-badge-wrap">
@@ -1130,6 +1143,7 @@ window.openWork=async id=>{
   const w={id,...snap.data()};
   window._wid=id; window._wd=w;
 
+  G("wm-cover").classList.toggle("mv-audio", mvIsAudio(w));
   G("wm-cover").innerHTML=w.coverUrl
     ?`<img src="${_cleanUrl(w.coverUrl)}" style="width:100%;height:100%;object-fit:cover;border-radius:12px;">`
     :`<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:5rem;background:linear-gradient(135deg,#1a1a2e,#e8192c20);border-radius:12px">📚</div>`;
@@ -8483,3 +8497,9 @@ body:has(#m-chat-room.open) #mv-player{display:none}
   };
 })();
 </script>
+
+<style>
+/* أغلفة مربعة للصوتيات */
+.work-card.mv-audio .work-thumb{aspect-ratio:1/1!important;height:auto!important;padding:0!important}
+.work-card.mv-audio .work-thumb img,#wm-cover.mv-audio img{width:100%!important;height:auto!important;aspect-ratio:1/1!important;object-fit:cover}
+</style>
