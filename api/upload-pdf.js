@@ -59,6 +59,11 @@ export default async function handler(req, res) {
     return res.status(401).json({ error: 'يجب تسجيل الدخول أولاً' });
   }
 
+  // 401 حتى يطابق سلوك r2-sign
+  if (!user.emailVerified) {
+    return res.status(401).json({ error: 'فعّل بريدك الإلكتروني أولاً' });
+  }
+
   try {
     const { fileName, fileBase64 } = req.body || {};
 
