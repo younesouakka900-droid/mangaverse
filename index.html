@@ -18,6 +18,91 @@
 <meta id="tw-image" name="twitter:image" content="https://raw.githubusercontent.com/younesouakka900-droid/%D8%B9%D8%A7%D9%84%D9%85-%D8%A7%D9%84%D9%85%D8%A7%D9%86%D8%AC%D8%A7/main/og-image.jpg">
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@300;400;500;700;800;900&family=Bebas+Neue&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
 
+<script>
+// ─── التصنيفات: الشكل / النوع / الفرع / التنبيه ───
+window.MV_GENRES = {
+  "أكشن":[], "رومانسي":[],
+  "فانتازيا":["مظلمة","ملحمية","أساطير وفولكلور"],
+  "رعب":["نفسي","قصص قصيرة مرعبة","ما وراء الطبيعة"],
+  "خيال علمي":["عربي","ديستوبيا"],
+  "كوميدي":["ساخر","نكت وطرائف"],
+  "درامي":["مأساوي"], "غموض":[],
+  "إسلامي":["سيرة","قصص الأنبياء","كتب إسلامية"],
+  "تراث":["كتب تراثية","كتب نادرة"],
+  "واقعي":[], "ظلامي داكن":[]
+};
+// القيم القديمة ← [النوع، الفرع]
+window.MV_OLD = {
+  "فانتازيا مظلمة":["فانتازيا","مظلمة"], "ملحمي":["فانتازيا","ملحمية"],
+  "فولكلور وأساطير":["فانتازيا","أساطير وفولكلور"], "رعب نفسي":["رعب","نفسي"],
+  "ديستوبيا":["خيال علمي","ديستوبيا"], "خيال علمي عربي":["خيال علمي","عربي"],
+  "ساخر":["كوميدي","ساخر"], "مأساوي":["درامي","مأساوي"], "تراث عربي":["تراث",""]
+};
+window.MV_OLD_TYPES = {
+  "كتب إسلامية":["إسلامي","كتب إسلامية"], "كتب تراثية":["تراث","كتب تراثية"],
+  "كتب نادرة":["تراث","كتب نادرة"], "كتب مرعبة":["رعب",""], "كتب ظلامية":["ظلامي داكن",""]
+};
+window.mvNorm = w => {
+  if(!w) return w;
+  if(w.genre==="⚠️ محتوى حساس"){ w.warning=w.warning||"محتوى حساس"; w.genre=""; }
+  if(w.genre==="🔞 عنف شديد +18"){ w.warning=w.warning||"عنف شديد +18"; w.genre=""; }
+  const g = MV_OLD[w.genre];
+  if(g){ w.genre=g[0]; w.subGenre=w.subGenre||g[1]; }
+  const t = MV_OLD_TYPES[w.type];
+  if(t){
+    w.type="كتاب";
+    if(w.genre!==t[0]){ w.genre=t[0]; w.subGenre=t[1]; }
+    else w.subGenre=w.subGenre||t[1];
+  }
+  return w;
+};
+window.mvMatch = (w,v) => {
+  const o = MV_OLD[v];
+  if(o) return w.genre===o[0] && (!o[1] || w.subGenre===o[1]);
+  return w.genre===v || w.subGenre===v || w.type===v;
+};
+window.mvFill = (sel, list, first) => {
+  sel.innerHTML = "";
+  sel.add(new Option(first,""));
+  list.forEach(x=>sel.add(new Option(x,x)));
+};
+window.mvSubs = (p, val) => {
+  const g = document.getElementById(p+"-genre").value;
+  const list = MV_GENRES[g] || [];
+  const sel = document.getElementById(p+"-sub");
+  mvFill(sel, list, "بدون فرع");
+  sel.value = list.includes(val) ? val : "";
+  sel.closest(".fg").style.display = list.length ? "" : "none";
+};
+window.mvSubChips = genre => {
+  const box = document.getElementById("adv-sub-chips");
+  if(!box) return;
+  const list = MV_GENRES[genre] || [];
+  box.innerHTML = "";
+  box.parentElement.style.display = list.length ? "" : "none";
+  if(!list.length) return;
+  ["all",...list].forEach((v,i)=>{
+    const b=document.createElement("button");
+    b.className="achip"+(i?"":" active"); b.dataset.val=v; b.textContent=i?v:"الكل";
+    b.onclick=()=>setAdvChip(b,"sub");
+    box.appendChild(b);
+  });
+};
+document.addEventListener("DOMContentLoaded",()=>{
+  ["w","ew"].forEach(p=>{
+    mvFill(document.getElementById(p+"-genre"), Object.keys(MV_GENRES), "اختر النوع");
+    document.getElementById(p+"-genre").addEventListener("change",()=>mvSubs(p));
+    mvSubs(p);
+  });
+  const box=document.getElementById("adv-genre-chips");
+  Object.keys(MV_GENRES).forEach(g=>{
+    const b=document.createElement("button");
+    b.className="achip"; b.dataset.val=g; b.textContent=g;
+    b.onclick=()=>setAdvChip(b,"genre");
+    box.appendChild(b);
+  });
+});
+</script>
 <script type="module">
 window._downloadFile = async function(url, name){
   try{
@@ -487,7 +572,7 @@ window.doPublish=async()=>{
   const supportUrl=V("w-support"),audioUrl=V("w-audio"),rssUrl=V("w-rss")||"",trailerUrl=V("w-trailer");
   const pagesFiles=G("w-pages").files;
   const novelContent = (G("w-novel-content")?.value||"").trim();
-  const isNovelType = ["رواية","كتاب"].includes(type);
+  const isNovelType = ["رواية","قصة قصيرة","كتاب"].includes(type);
 
   if(!title) return toast("⚠️ يرجى إدخال اسم العمل","w");
   if(!type)  return toast("⚠️ يرجى اختيار التصنيف","w");
@@ -528,7 +613,7 @@ window.doPublish=async()=>{
     if(novelContent && fileType==="link" && !extUrl) fileType="novel";
 
     await addDoc(collection(db,"works"),{
-      title:sanitize(title), type, genre, desc:sanitize(desc),
+      title:sanitize(title), type, genre, subGenre:V("w-sub"), warning:V("w-warning"), desc:sanitize(desc),
       status:status||"مستمر", coverUrl,
       fileUrl, fileName, fileType, pages,
       novelContent: novelContent||"",
@@ -547,7 +632,7 @@ window.doPublish=async()=>{
     await setDoc(doc(db,"users",CU.uid),{worksCount:increment(1)},{merge:true});
     updateUserPoints(CU.uid);
     ["w-title","w-desc","w-url","w-support","w-audio","w-rss","w-trailer","w-novel-content"].forEach(id=>{const el=G(id);if(el)el.value="";});
-    ["w-cover-file","w-pdf-file","w-pages","w-type","w-genre"].forEach(id=>{const el=G(id);if(el)el.value="";}); document.getElementById("w-creation-type") && (document.getElementById("w-creation-type").value=""); if(typeof resetCreationType==="function") resetCreationType();
+    ["w-cover-file","w-pdf-file","w-pages","w-type","w-genre","w-warning"].forEach(id=>{const el=G(id);if(el)el.value="";}); mvSubs("w"); document.getElementById("w-creation-type") && (document.getElementById("w-creation-type").value=""); if(typeof resetCreationType==="function") resetCreationType();
     const ws=G("w-status"); if(ws) ws.value="مستمر";
     G("cover-prev")?.style&&(G("cover-prev").style.display="none");
     G("pages-count").textContent="";
@@ -577,7 +662,7 @@ window.loadTrending = async () => {
     if(tSnap.empty){
       tGrid.innerHTML = '<div class="empty-state" style="grid-column:1/-1">لا توجد أعمال بعد 📭</div>';
     } else {
-      const allWorks = tSnap.docs.map(d=>({id:d.id,...d.data()}))
+      const allWorks = tSnap.docs.map(d=>mvNorm({id:d.id,...d.data()}))
         .sort((a,b)=>(b.views||0)-(a.views||0))
         .slice(0,6);
       tGrid.innerHTML = allWorks.map((w,i) => `
@@ -691,19 +776,20 @@ window.loadWorks=async(filterGenre="all", searchQ="", append=false)=>{
 
     const snap = await getDocs(q);
     let works=[];
-    snap.forEach(d=>works.push({id:d.id,...d.data()}));
+    snap.forEach(d=>works.push(mvNorm({id:d.id,...d.data()})));
 
     // فلتر النوع (تبويبات)
     if(window._filterType && window._filterType !== "all")
       works = works.filter(w => w.type === window._filterType);
     // فلتر النوع الأدبي (Genre)
-    if(filterGenre!=="all") works=works.filter(w=>w.genre===filterGenre||w.type===filterGenre);
+    if(filterGenre!=="all") works=works.filter(w=>mvMatch(w,filterGenre));
     if(searchQ){
       const q=searchQ.toLowerCase();
       works=works.filter(w=>
         w.title?.toLowerCase().includes(q)||
         w.authorName?.toLowerCase().includes(q)||
         w.genre?.toLowerCase().includes(q)||
+        w.subGenre?.toLowerCase().includes(q)||
         w.type?.toLowerCase().includes(q)||
         w.desc?.toLowerCase().includes(q)
       );
@@ -757,7 +843,7 @@ window.loadHeroSlider=async()=>{
     const snap=await getDocs(q);
     if(snap.empty){wrap.innerHTML=defaultHeroSlide();return;}
     let slides=[];
-    snap.forEach(d=>slides.push({id:d.id,...d.data()}));
+    snap.forEach(d=>slides.push(mvNorm({id:d.id,...d.data()})));
     slides.sort((a,b)=>(b.views||0)-(a.views||0));
     slides=slides.slice(0,5);
 
@@ -852,6 +938,7 @@ window.shareWork=function(e,id,title){
 };
 
 function workCard(w){
+  mvNorm(w);
   const isCS = w.status === 'قريباً';
   const isBookmarked=CUD?.bookmarks?.includes(w.id);
   const safeTitle  = sanitize(w.title||"");
@@ -865,6 +952,7 @@ function workCard(w){
       ${w.coverUrl?`<img loading="lazy" src="${_cleanUrl(w.coverUrl)}" alt="${safeTitle}">`:`<div class="work-thumb-def">📚</div>`}
       <div class="work-badge-wrap">
         <span class="work-badge">${safeType}</span>
+        ${w.warning?`<span class="work-badge">${w.warning.includes("+18")?"🔞 +18":"⚠️"}</span>`:""}
         <span class="status-badge ${statusClass(w.status)}">${safeStatus}</span>
       </div>
       ${isCS?'<div class="cs-badge">🔜 قريباً</div>':''} 
@@ -950,7 +1038,8 @@ window.openWork=async id=>{
     const vb=document.createElement("span"); vb.className="vbadge"; vb.textContent="✦ موثق";
     authorEl.appendChild(vb);
   }
-  G("wm-genre").textContent  = `${w.genre||""} • ${w.type||""}`;
+  mvNorm(w);
+  G("wm-genre").textContent  = [w.genre, w.subGenre, w.type, w.warning && "⚠️ "+w.warning].filter(Boolean).join(" • ");
   G("wm-desc").textContent   = w.desc||"لا يوجد وصف";
   G("wm-views").textContent  = `👁 ${(w.views||0)+1}  ❤️ ${w.likes||0}  🔖 ${w.bookmarkCount||0}`;
 
@@ -1001,7 +1090,7 @@ window.openWork=async id=>{
   } else if(w.fileType==="base64"&&w.fileUrl){
     rb.textContent="📥 تحميل PDF";
     rb.onclick=()=>window._downloadFile(w.fileUrl, w.fileName||"manga.pdf");
-  } else if(w.fileUrl?.startsWith("http") && (w.fileUrl.includes(".pdf") || w.fileUrl.includes("/raw/") || w.type==="رواية" || w.type==="كتاب")){
+  } else if(w.fileUrl?.startsWith("http") && (w.fileUrl.includes(".pdf") || w.fileUrl.includes("/raw/") || w.type==="رواية" || w.type==="قصة قصيرة" || w.type==="كتاب")){
     rb.textContent="📖 قراءة في القارئ";
     rb.onclick=()=>{ closeModal("m-work"); openPdfViewer(w.fileUrl, w.fileName||w.title, w); };
   } else if(w.fileUrl?.startsWith("http")){
@@ -1202,6 +1291,7 @@ window.openEditWork=w=>{
   G("ew-id").value   = w.id;
   G("ew-title").value= w.title;
   G("ew-desc").value = w.desc||"";
+  mvNorm(w);
   G("ew-url").value  = (w.fileUrl?.startsWith("http")?w.fileUrl:"");
   G("ew-support").value = w.supportUrl||"";
   G("ew-audio").value   = w.audioUrl||"";
@@ -1210,6 +1300,8 @@ window.openEditWork=w=>{
   G("ew-status").value  = w.status||"مستمر";
   G("ew-type").value    = w.type||"";
   G("ew-genre").value   = w.genre||"";
+  mvSubs("ew", w.subGenre||"");
+  G("ew-warning").value = w.warning||"";
   closeModal("m-work");
   openModal("m-edit-work");
 };
@@ -1222,7 +1314,7 @@ window.doEditWork=async()=>{
   setBL("btn-ew",true);
   try{
     const ts  = Date.now();
-    const upd = { title:sanitize(title), desc:sanitize(desc), status, type, genre, supportUrl, audioUrl, rssUrl, trailerUrl };
+    const upd = { title:sanitize(title), desc:sanitize(desc), status, type, genre, subGenre:V("ew-sub"), warning:V("ew-warning"), supportUrl, audioUrl, rssUrl, trailerUrl };
 
     // غلاف جديد → Firebase Storage
     const coverFile=G("ew-cover-file").files[0];
@@ -1987,7 +2079,7 @@ window.loadSimilarWorks = async (workId, genre, type) => {
   try {
     const snap = await getDocs(query(
       collection(db,"works"),
-      where("genre","==", genre),
+      where("genre","in", [genre, ...Object.keys(MV_OLD).filter(k=>MV_OLD[k][0]===genre)].slice(0,10)),
       limit(10)
     ));
     const similar = snap.docs
@@ -2716,7 +2808,7 @@ window.loadProfile=async()=>{
   let allWorks = [];
   try{
     const ws = await getDocs(query(collection(db,"works"), where("authorId","==",CU.uid)));
-    allWorks = ws.docs.map(d=>({id:d.id,...d.data()}))
+    allWorks = ws.docs.map(d=>mvNorm({id:d.id,...d.data()}))
       .sort((a,b)=>((b.createdAt?.seconds||0)-(a.createdAt?.seconds||0)));
   } catch(e){
   }
@@ -2910,10 +3002,11 @@ window.toggleAdvFilters = () => {
 };
 
 window.setAdvChip = (el, group) => {
-  const containerId = { type:"adv-type-chips", genre:"adv-genre-chips", status:"adv-status-chips", sort:"adv-sort-chips", rating:"adv-rating-chips", origin:"adv-origin-chips" }[group];
+  const containerId = { type:"adv-type-chips", genre:"adv-genre-chips", sub:"adv-sub-chips", status:"adv-status-chips", sort:"adv-sort-chips", rating:"adv-rating-chips", origin:"adv-origin-chips" }[group];
   G(containerId).querySelectorAll(".achip").forEach(c => c.classList.remove("active"));
   el.classList.add("active");
   window._advFilters[group] = el.dataset.val;
+  if(group === "genre"){ window._advFilters.sub = "all"; mvSubChips(el.dataset.val); }
   // مزامنة مع تبويبات النوع
   if(group === "type"){
     window._filterType = el.dataset.val;
@@ -2933,6 +3026,7 @@ window.resetAdvSearch = () => {
     container.querySelectorAll(".achip").forEach((c,i) => c.classList.toggle("active", i===0));
   });
   const inp = G("adv-search-inp"); if(inp) inp.value = "";
+  mvSubChips("all");
   window._filterType = "all";
   document.querySelectorAll(".ttab").forEach(b =>
     b.classList.toggle("active", b.dataset.type === "all")
@@ -2949,6 +3043,7 @@ window.applyAdvSearch = () => {
   if(f.type   !== "all") activeCount++;
   if(f.genre  !== "all") activeCount++;
   if(f.status !== "all") activeCount++;
+  if(f.sub && f.sub !== "all") activeCount++;
   if(f.sort   !== "newest") activeCount++;
   if(f.rating !== "all") activeCount++;
   if(q) activeCount++;
@@ -2963,6 +3058,7 @@ window.applyAdvSearch = () => {
     if(q)              tags.push(`🔍 "${q}"`);
     if(f.type  !=="all") tags.push(`📂 ${f.type}`);
     if(f.genre !=="all") tags.push(`🎭 ${f.genre}`);
+    if(f.sub && f.sub!=="all") tags.push(`🌿 ${f.sub}`);
     if(f.status!=="all") tags.push(`📌 ${f.status}`);
     if(f.rating!=="all") tags.push(`⭐ ${f.rating}+`);
     if(f.sort  !=="newest") tags.push(`🔃 ${{views:"الأكثر مشاهدة",likes:"الأكثر إعجاباً",title:"أبجدياً"}[f.sort]||f.sort}`);
@@ -2988,7 +3084,7 @@ window.loadWorksAdvanced = async (searchQ, filters) => {
 
     const snap = await getDocs(baseQuery);
     let works = [];
-    snap.forEach(d => works.push({id:d.id,...d.data()}));
+    snap.forEach(d => works.push(mvNorm({id:d.id,...d.data()})));
 
     // ترتيب محلي حسب الاختيار
     if(filters.sort === "views") works.sort((a,b)=>(b.views||0)-(a.views||0));
@@ -2996,7 +3092,8 @@ window.loadWorksAdvanced = async (searchQ, filters) => {
 
     // فلترة محلية
     if(filters.type   !== "all") works = works.filter(w => w.type   === filters.type);
-    if(filters.genre  !== "all") works = works.filter(w => w.genre  === filters.genre);
+    if(filters.genre  !== "all") works = works.filter(w => mvMatch(w, filters.genre));
+    if(filters.sub && filters.sub !== "all") works = works.filter(w => w.subGenre === filters.sub);
     if(filters.status !== "all") works = works.filter(w => w.status === filters.status);
     if(filters.rating !== "all") works = works.filter(w => (w.rating||0) >= parseFloat(filters.rating));
     if(filters.origin === "human")  works = works.filter(w => w.humanBadge === true);
@@ -3008,6 +3105,7 @@ window.loadWorksAdvanced = async (searchQ, filters) => {
         w.title?.toLowerCase().includes(searchQ) ||
         w.authorName?.toLowerCase().includes(searchQ) ||
         w.genre?.toLowerCase().includes(searchQ) ||
+        w.subGenre?.toLowerCase().includes(searchQ) ||
         w.type?.toLowerCase().includes(searchQ)  ||
         w.desc?.toLowerCase().includes(searchQ)
       );
@@ -5493,20 +5591,13 @@ if("serviceWorker" in navigator){
       <div>
         <div class="fg"><label>اسم العمل *</label><input class="fc" id="w-title" type="text" placeholder="مثال: ظلال القدر"></div>
         <div class="fg"><label>التصنيف *</label>
-          <select class="fc" id="w-type"><option value="">اختر التصنيف</option><option>مانجا</option><option>ويبتون</option><option>رواية مصورة</option><option>رواية</option><option>كتاب</option><option>مجلة</option><option>كتب نادرة</option><option>كتب تراثية</option><option>كتب إسلامية</option><option>كتب ظلامية</option><option>كتب مرعبة</option><option>كتب محظورة</option></select>
+          <select class="fc" id="w-type"><option value="">اختر التصنيف</option><option>مانجا</option><option>ويبتون</option><option>رواية مصورة</option><option>رواية</option><option>قصة قصيرة</option><option>كتاب</option><option>مجلة</option><option>كتب محظورة</option></select>
         </div>
         <div class="fg"><label>النوع *</label>
-          <select class="fc" id="w-genre"><option value="">اختر النوع</option>
-            <option>أكشن</option><option>رومانسي</option><option>فانتازيا</option>
-            <option>فانتازيا مظلمة</option><option>رعب</option><option>رعب نفسي</option>
-            <option>ديستوبيا</option><option>كوميدي</option><option>درامي</option>
-            <option>غموض</option><option>خيال علمي</option>
-            <option>تراث عربي</option><option>فولكلور وأساطير</option>
-            <option>إسلامي</option><option>واقعي</option><option>ملحمي</option>
-            <option>خيال علمي عربي</option><option>مأساوي</option>
-            <option>ساخر</option><option>ظلامي داكن</option>
-            <option>⚠️ محتوى حساس</option><option>🔞 عنف شديد +18</option></select>
+          <select class="fc" id="w-genre"></select>
         </div>
+        <div class="fg" style="display:none"><label>الفرع</label><select class="fc" id="w-sub"></select></div>
+        <div class="fg"><label>تنبيه المحتوى</label><select class="fc" id="w-warning"><option value="">لا يوجد</option><option value="محتوى حساس">⚠️ محتوى حساس</option><option value="عنف شديد +18">🔞 عنف شديد +18</option></select></div>
         <div class="fg"><label>حالة العمل *</label>
           <select class="fc" id="w-status" onchange="toggleComingSoon(this.value)"><option value="مستمر">🔄 مستمر</option><option value="مكتمل">✅ مكتمل</option><option value="متوقف">⏸️ متوقف</option><option value="قريباً">🔜 قريباً</option></select>
         </div>
@@ -5933,7 +6024,7 @@ if("serviceWorker" in navigator){
         <div style="background:var(--s2);border:1px solid var(--br);border-radius:12px;padding:1.3rem;text-align:center;margin-top:1rem;">
           <p style="font-weight:800;font-size:.95rem;margin-bottom:.4rem">📧 تواصل مع الإدارة</p>
           <p style="font-size:.83rem;color:var(--mu);margin-bottom:.7rem">إذا كنت صاحب حقوق ملكية وتجد محتوى منتهكاً، تواصل معنا فوراً.</p>
-          <a href="/cdn-cgi/l/email-protection#e29b8d978c8391918d9783898983a2858f838b8ecc818d8f" style="color:var(--red);font-weight:700;font-size:.88rem"><span class="__cf_email__" data-cfemail="3b42544e555a4848544e5a50505a7b5c565a525715585456">[email&#160;protected]</span></a>
+          <a href="mailto:younassouakka@gmail.com" style="color:var(--red);font-weight:700;font-size:.88rem">younassouakka@gmail.com</a>
         </div>
       </div>
 </div>
@@ -6085,7 +6176,7 @@ if("serviceWorker" in navigator){
       <div style="font-size:1.5rem;margin-bottom:.5rem">📬</div>
       <div style="font-weight:800;font-size:1rem;margin-bottom:.4rem">تواصل معنا</div>
       <p>هل لديك اقتراح أو تريد الانضمام إلى فريق MangaVerse؟</p>
-      <a href="/cdn-cgi/l/email-protection#80f9eff5eee1f3f3eff5e1ebebe1c0e7ede1e9ecaee3efed" class="contact-btn">✉️ راسلنا</a>
+      <a href="mailto:younassouakka@gmail.com" class="contact-btn">✉️ راسلنا</a>
     </div>
   </div>
 
@@ -6385,14 +6476,10 @@ if("serviceWorker" in navigator){
                 <button class="achip" data-val="مانجا" onclick="setAdvChip(this,'type')">مانجا</button>
                 <button class="achip" data-val="ويبتون" onclick="setAdvChip(this,'type')">ويبتون</button>
                 <button class="achip" data-val="رواية مصورة" onclick="setAdvChip(this,'type')">رواية مصورة</button>
-                <button class="achip" data-val="كتاب" onclick="setAdvChip(this,'type')">كتاب</button>
                 <button class="achip" data-val="رواية" onclick="setAdvChip(this,'type')">رواية</button>
+                <button class="achip" data-val="قصة قصيرة" onclick="setAdvChip(this,'type')">قصة قصيرة</button>
+                <button class="achip" data-val="كتاب" onclick="setAdvChip(this,'type')">كتاب</button>
                 <button class="achip" data-val="مجلة" onclick="setAdvChip(this,'type')">مجلة</button>
-                <button class="achip" data-val="كتب نادرة" onclick="setAdvChip(this,'type')">كتب نادرة</button>
-                <button class="achip" data-val="كتب تراثية" onclick="setAdvChip(this,'type')">كتب تراثية</button>
-                <button class="achip" data-val="كتب إسلامية" onclick="setAdvChip(this,'type')">كتب إسلامية</button>
-                <button class="achip" data-val="كتب ظلامية" onclick="setAdvChip(this,'type')">كتب ظلامية</button>
-                <button class="achip" data-val="كتب مرعبة" onclick="setAdvChip(this,'type')">كتب مرعبة</button>
                 <button class="achip" data-val="كتب محظورة" onclick="setAdvChip(this,'type')">كتب محظورة</button>
               </div>
             </div>
@@ -6401,29 +6488,12 @@ if("serviceWorker" in navigator){
               <label>🎭 النوع</label>
               <div class="adv-chips" id="adv-genre-chips">
                 <button class="achip active" data-val="all" onclick="setAdvChip(this,'genre')">الكل</button>
-                <button class="achip" data-val="أكشن" onclick="setAdvChip(this,'genre')">أكشن</button>
-                <button class="achip" data-val="رومانسي" onclick="setAdvChip(this,'genre')">رومانسي</button>
-                <button class="achip" data-val="فانتازيا" onclick="setAdvChip(this,'genre')">فانتازيا</button>
-                <button class="achip" data-val="فانتازيا مظلمة" onclick="setAdvChip(this,'genre')">فانتازيا مظلمة</button>
-                <button class="achip" data-val="رعب" onclick="setAdvChip(this,'genre')">رعب</button>
-                <button class="achip" data-val="رعب نفسي" onclick="setAdvChip(this,'genre')">رعب نفسي</button>
-                <button class="achip" data-val="ديستوبيا" onclick="setAdvChip(this,'genre')">ديستوبيا</button>
-                <button class="achip" data-val="كوميدي" onclick="setAdvChip(this,'genre')">كوميدي</button>
-                <button class="achip" data-val="درامي" onclick="setAdvChip(this,'genre')">درامي</button>
-                <button class="achip" data-val="غموض" onclick="setAdvChip(this,'genre')">غموض</button>
-                <button class="achip" data-val="خيال علمي" onclick="setAdvChip(this,'genre')">خيال علمي</button>
-                <button class="achip" data-val="تراث عربي" onclick="setAdvChip(this,'genre')">تراث عربي</button>
-                <button class="achip" data-val="فولكلور وأساطير" onclick="setAdvChip(this,'genre')">فولكلور وأساطير</button>
-                <button class="achip" data-val="إسلامي" onclick="setAdvChip(this,'genre')">إسلامي</button>
-                <button class="achip" data-val="واقعي" onclick="setAdvChip(this,'genre')">واقعي</button>
-                <button class="achip" data-val="ملحمي" onclick="setAdvChip(this,'genre')">ملحمي</button>
-                <button class="achip" data-val="خيال علمي عربي" onclick="setAdvChip(this,'genre')">خيال علمي عربي</button>
-                <button class="achip" data-val="مأساوي" onclick="setAdvChip(this,'genre')">مأساوي</button>
-                <button class="achip" data-val="ساخر" onclick="setAdvChip(this,'genre')">ساخر</button>
-                <button class="achip" data-val="ظلامي داكن" onclick="setAdvChip(this,'genre')">ظلامي داكن</button>
-                <button class="achip" data-val="⚠️ محتوى حساس" onclick="setAdvChip(this,'genre')">⚠️ محتوى حساس</button>
-                <button class="achip" data-val="🔞 عنف شديد +18" onclick="setAdvChip(this,'genre')">🔞 عنف شديد +18</button>
               </div>
+            </div>
+
+            <div class="adv-filter-group" style="display:none">
+              <label>🌿 الفرع</label>
+              <div class="adv-chips" id="adv-sub-chips"></div>
             </div>
 
             <div class="adv-filter-group">
@@ -6488,6 +6558,7 @@ if("serviceWorker" in navigator){
         <button class="ttab" data-type="ويبتون" onclick="setTypeTab(this,'ويبتون')">📱 ويبتون</button>
         <button class="ttab" data-type="رواية مصورة" onclick="setTypeTab(this,'رواية مصورة')">🎨 رواية مصورة</button>
         <button class="ttab" data-type="رواية" onclick="setTypeTab(this,'رواية')">📖 رواية</button>
+        <button class="ttab" data-type="قصة قصيرة" onclick="setTypeTab(this,'قصة قصيرة')">✒️ قصة قصيرة</button>
         <button class="ttab" data-type="كتاب" onclick="setTypeTab(this,'كتاب')">📕 كتاب</button>
         <button class="ttab" data-type="مجلة" onclick="setTypeTab(this,'مجلة')">📰 مجلة</button>
       </div>
@@ -6734,11 +6805,13 @@ if("serviceWorker" in navigator){
       <div>
         <div class="fg"><label>اسم العمل *</label><input class="fc" id="ew-title" type="text"></div>
         <div class="fg"><label>التصنيف</label>
-          <select class="fc" id="ew-type"><option value="">اختر</option><option>مانجا</option><option>ويبتون</option><option>رواية مصورة</option><option>رواية</option><option>كتاب</option><option>مجلة</option><option>كتب نادرة</option><option>كتب تراثية</option><option>كتب إسلامية</option><option>كتب ظلامية</option><option>كتب مرعبة</option><option>كتب محظورة</option></select>
+          <select class="fc" id="ew-type"><option value="">اختر</option><option>مانجا</option><option>ويبتون</option><option>رواية مصورة</option><option>رواية</option><option>قصة قصيرة</option><option>كتاب</option><option>مجلة</option><option>كتب محظورة</option></select>
         </div>
         <div class="fg"><label>النوع</label>
-          <select class="fc" id="ew-genre"><option value="">اختر</option><option>أكشن</option><option>رومانسي</option><option>فانتازيا</option><option>فانتازيا مظلمة</option><option>رعب</option><option>رعب نفسي</option><option>ديستوبيا</option><option>كوميدي</option><option>درامي</option><option>غموض</option><option>خيال علمي</option><option>تراث عربي</option><option>فولكلور وأساطير</option><option>إسلامي</option><option>واقعي</option><option>ملحمي</option><option>خيال علمي عربي</option><option>مأساوي</option><option>ساخر</option><option>ظلامي داكن</option><option>⚠️ محتوى حساس</option><option>🔞 عنف شديد +18</option></select>
+          <select class="fc" id="ew-genre"></select>
         </div>
+        <div class="fg" style="display:none"><label>الفرع</label><select class="fc" id="ew-sub"></select></div>
+        <div class="fg"><label>تنبيه المحتوى</label><select class="fc" id="ew-warning"><option value="">لا يوجد</option><option value="محتوى حساس">⚠️ محتوى حساس</option><option value="عنف شديد +18">🔞 عنف شديد +18</option></select></div>
         <div class="fg"><label>حالة العمل</label>
           <select class="fc" id="ew-status"><option value="مستمر">🔄 مستمر</option><option value="مكتمل">✅ مكتمل</option><option value="متوقف">⏸️ متوقف</option></select>
         </div>
@@ -6776,7 +6849,7 @@ if("serviceWorker" in navigator){
   </div>
 </div>
 
-<script data-cfasync="false" src="/cdn-cgi/scripts/5c5dd728/cloudflare-static/email-decode.min.js"></script><script>
+<script>
 function G(id){return document.getElementById(id);}
 function showPage(n){
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
@@ -7475,7 +7548,7 @@ document.addEventListener('DOMContentLoaded', function(){
     typeSelect.addEventListener('change', function(){
       const wrap = document.getElementById('novel-pub-wrap');
       if(!wrap) return;
-      const isNovel = ['رواية','كتاب'].includes(this.value);
+      const isNovel = ['رواية','قصة قصيرة','كتاب'].includes(this.value);
       wrap.classList.toggle('show', isNovel);
     });
   }
@@ -7556,7 +7629,7 @@ window.loadContinueReading = async () => {
       const pct=Math.min(w.progress.scrollPct||0,100);
       const ago=w.progress.updatedAt?.toDate?_crAgo(w.progress.updatedAt.toDate()):"";
       const ch=w.progress.chapterTitle?`📖 ${_crEsc(w.progress.chapterTitle)}`:"";
-      const cover=w.coverUrl?`<img class="cr-cover" src="${_crUrl(w.coverUrl)}" alt="" loading="lazy">`:`<div class="cr-cover-def">${["رواية","كتاب"].includes(w.type)?"📖":"📚"}</div>`;
+      const cover=w.coverUrl?`<img class="cr-cover" src="${_crUrl(w.coverUrl)}" alt="" loading="lazy">`:`<div class="cr-cover-def">${["رواية","قصة قصيرة","كتاب"].includes(w.type)?"📖":"📚"}</div>`;
       const isFinished = pct >= 95;
       const progressColor = isFinished ? '#10b981' : pct > 50 ? '#f59e0b' : 'var(--red)';
       return `<div class="cr-card" onclick="openWork('${w.id}')" style="position:relative;overflow:hidden">
