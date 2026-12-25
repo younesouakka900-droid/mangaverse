@@ -357,7 +357,6 @@ onAuthStateChanged(auth, async user=>{
     // شغّل المستمع الفوري للإشعارات (real-time)
     setTimeout(()=> {
       window.startNotifListener && startNotifListener();
-      window.startChatBadgeListener && startChatBadgeListener();
     }, 800);
     // ✅ إعادة ضبط القفل دائماً عند تغيير الحساب
     window._openingWork = false;
@@ -2323,23 +2322,6 @@ window.sendChatMsg = async () => {
   } catch(e){ toast("❌ فشل الإرسال","e"); }
 };
 
-// مستمع الرسائل الجديدة لتحديث badge
-window.startChatBadgeListener = () => {
-  if(!CU) return;
-  onSnapshot(
-    query(collection(db,"chats"), where("members","array-contains",CU.uid)),
-    snap => {
-      let total = 0;
-      snap.docs.forEach(d => { total += (d.data().unread||{})[CU.uid] || 0; });
-      const badge = G("chat-badge");
-      if(badge){
-        badge.textContent = total > 9 ? "9+" : total;
-        badge.style.display = total > 0 ? "flex" : "none";
-      }
-    }
-  );
-};
-
 // ─── BROWSER PUSH NOTIFICATIONS ───
 window._pushEnabled = false;
 window._lastNotifIds = new Set(); // لتتبع الإشعارات الجديدة فقط
@@ -2457,7 +2439,8 @@ window.startNotifListener = () => {
 
   window._notifUnsub = onSnapshot(q, (snap) => {
     // ترتيب يدوي من الأحدث للأقدم
-    const sorted = snap.docs.sort((a,b)=>{
+    // إشعارات الرسائل تظهر في أيقونة 💬 لا في الجرس
+    const sorted = snap.docs.filter(d=>d.data().msg!=="أرسل إليك رسالة جديدة 💬").sort((a,b)=>{
       const ta = a.data().createdAt?.seconds || 0;
       const tb = b.data().createdAt?.seconds || 0;
       return tb - ta;
