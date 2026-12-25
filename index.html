@@ -251,6 +251,10 @@ function _cleanUrl(url){
   if(!/^https?:\/\//i.test(u)) return "";
   return u.replace(/["'<>`\\\s()]/g, c => "%" + c.charCodeAt(0).toString(16).toUpperCase().padStart(2,"0"));
 }
+// يعيد الرموز المشفّرة (&quot; …) إلى أصلها للعرض كنص
+function _plain(v){
+  return String(v||"").replace(/&quot;/g,'"').replace(/&#x27;/g,"'").replace(/&#x2F;/g,"/").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&amp;/g,"&");
+}
 function sanitize(str){
   if(!str) return "";
   return String(str)
@@ -1079,7 +1083,7 @@ window.openWork=async id=>{
 
   // XSS-safe: نستخدم textContent للبيانات القادمة من المستخدمين
   const titleEl = G("wm-title");
-  titleEl.textContent = w.title||"";
+  titleEl.textContent = _plain(w.title)||"";
   if(w.humanBadge){
     const hb=document.createElement("span");
     hb.title="إبداع بشري 100% — NO AI";
@@ -1118,7 +1122,7 @@ window.openWork=async id=>{
   }
   mvNorm(w);
   G("wm-genre").textContent  = [w.genre, w.subGenre, w.type, w.warning && "⚠️ "+w.warning].filter(Boolean).join(" • ");
-  G("wm-desc").textContent   = w.desc||"لا يوجد وصف";
+  G("wm-desc").textContent   = _plain(w.desc||"لا يوجد وصف");
   G("wm-views").textContent  = `👁 ${(w.views||0)+1}  ❤️ ${w.likes||0}  🔖 ${w.bookmarkCount||0}`;
 
   // rating
@@ -7851,7 +7855,12 @@ window.playPodcastEp=(el,audioUrl,epTitle)=>{
   el.style.background="rgba(139,92,246,.15)";el.style.borderRight="3px solid #8b5cf6";
   const ae=document.getElementById("podcast-audio-el"),np=document.getElementById("podcast-now-playing");
   if(np)np.textContent="▶ "+epTitle;
-  if(ae&&audioUrl){ae.src=audioUrl;ae.play().catch(()=>{});}
+  if(!audioUrl){ if(np) np.textContent="⚠️ هذه الحلقة بلا ملف صوتي في خلاصة RSS"; return; }
+  if(ae){
+    ae.onerror=()=>{ if(!np) return; np.textContent="⚠️ تعذّر تشغيل الملف — ";
+      const a=document.createElement("a"); a.href=/^https?:/i.test(audioUrl)?audioUrl:"#"; a.target="_blank"; a.rel="noopener"; a.textContent="افتح الرابط"; np.appendChild(a); };
+    ae.src=audioUrl; ae.play().catch(()=>{});
+  }
 };
 
 // ── 8. رفع ملف صوتي ──
@@ -8356,5 +8365,17 @@ window.openReader=async function(w){
 #chat-msg-inp{min-width:0;font-size:16px;height:44px}
 @media (max-width:768px){
   #m-chat-room .md,#m-chat-list .md{max-width:100%!important;height:100vh!important;height:100dvh!important;max-height:100dvh!important;border-radius:0;border:0}
+}
+</style>
+
+<style>
+/* نافذة تفاصيل العمل: منع خروج المحتوى عن الشاشة */
+#m-work .md{overflow-x:hidden}
+#m-work .wm-body{grid-template-columns:190px minmax(0,1fr)}
+#m-work .wm-body>*{min-width:0;overflow-wrap:anywhere}
+#m-work audio{max-width:100%}
+@media (max-width:850px){
+  #m-work .md{padding:1.2rem}
+  #m-work .wm-body{grid-template-columns:minmax(0,1fr);gap:1rem}
 }
 </style>
