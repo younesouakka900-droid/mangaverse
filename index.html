@@ -292,6 +292,26 @@ async function scrubEmails(){
   await setDoc(doc(db,"users",CU.uid),{isAdmin:true},{merge:true});
 }
 
+// ─── عدّاد الرسائل غير المقروءة ───
+let _chatBadgeUnsub=null;
+onAuthStateChanged(auth, user=>{
+  if(_chatBadgeUnsub){ _chatBadgeUnsub(); _chatBadgeUnsub=null; }
+  const badge=document.getElementById("chat-badge");
+  if(badge) badge.style.display="none";
+  if(!user) return;
+  _chatBadgeUnsub=onSnapshot(query(collection(db,"chats"), where("members","array-contains",user.uid)), snap=>{
+    let total=0;
+    snap.forEach(d=>{
+      const n=d.data()["unread."+user.uid]||0;
+      // المحادثة المفتوحة أمامك تُعتبر مقروءة
+      const open=window._activeChatId===d.id && document.getElementById("m-chat-room")?.classList.contains("open");
+      if(open){ if(n) setDoc(d.ref,{["unread."+user.uid]:0},{merge:true}).catch(()=>{}); }
+      else total+=n;
+    });
+    if(badge){ badge.textContent=total>9?"9+":total; badge.style.display=total>0?"flex":"none"; }
+  }, ()=>{});
+});
+
 // ─── AUTH STATE ───
 onAuthStateChanged(auth, async user=>{
   // ✅ أعلن أن Firebase Auth جاهز (للـ router)
@@ -2192,7 +2212,7 @@ async function loadChatList() {
       const otherUid = data.members.find(m => m !== CU.uid);
       const otherSnap = await getDoc(doc(db,"users",otherUid));
       const other = otherSnap.exists() ? otherSnap.data() : {};
-      const unread = (data.unread||{})[CU.uid] || 0;
+      const unread = data["unread."+CU.uid] || 0;
       return { id:d.id, other, otherUid, lastMsg:data.lastMsg||"", lastAt:data.lastAt, unread };
     }));
     G("chat-list-body").innerHTML = items.map(item => `
@@ -6359,8 +6379,11 @@ if("serviceWorker" in navigator){
     <button class="nbtn nbtn-pub" id="nav-pub-btn" onclick="openModal('m-publish')" style="display:none">📤 نشر</button>
     <button class="theme-btn" id="nav-theme-btn" onclick="window.toggleTheme()" title="تبديل الوضع">🌙</button>
     <button class="theme-btn" id="nav-customize-btn" onclick="openModal('m-customize')" title="تخصيص الواجهة" style="font-size:1rem">🎨</button>
-    <!-- الرسائل متاحة في الصفحة الشخصية فقط -->
-    <div id="nav-chat-wrap" style="display:none"></div>
+    <!-- الرسائل -->
+    <div id="nav-chat-wrap" class="notif-wrap" style="display:none" onclick="window.openChat()">
+      <div class="notif-bell" title="الرسائل">💬</div>
+      <div class="notif-badge" id="chat-badge" style="display:none">0</div>
+    </div>
     <div class="notif-wrap" id="nav-notif-wrap" style="display:none" onclick="window._toggleNotif(event)">
       <div class="notif-bell" title="الإشعارات">🔔</div>
       <div class="notif-badge" id="notif-badge">0</div>
@@ -8285,3 +8308,18 @@ window.openReader=async function(w){
   setTimeout(load,12000);
 })();
 </script>
+
+<style>
+/* صفحة المراسلة */
+#m-chat-room,#m-chat-list{padding:0}
+#m-chat-room .md,#m-chat-list .md{width:100%;max-width:760px!important;height:92vh!important;height:92dvh!important;max-height:92dvh!important}
+#m-chat-list .md{padding:1.2rem}
+#chat-messages{padding:1rem .8rem!important}
+#chat-messages>:first-child{margin-top:auto}
+#chat-messages .msg-wrap{max-width:78%;flex-shrink:0}
+#chat-messages .msg-bubble{font-size:.95rem}
+#chat-msg-inp{min-width:0;font-size:16px;height:44px}
+@media (max-width:768px){
+  #m-chat-room .md,#m-chat-list .md{max-width:100%!important;height:100vh!important;height:100dvh!important;max-height:100dvh!important;border-radius:0;border:0}
+}
+</style>
