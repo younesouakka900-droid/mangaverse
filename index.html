@@ -118,7 +118,7 @@ import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, si
   GoogleAuthProvider, signInWithPopup, sendEmailVerification, sendPasswordResetEmail }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import { getFirestore, doc, setDoc, getDoc, getDocs, addDoc, updateDoc, deleteDoc, collection,
-  query, orderBy, where, serverTimestamp, increment, arrayUnion, arrayRemove, limit, startAfter, onSnapshot, writeBatch, deleteField }
+  query, orderBy, where, serverTimestamp, increment, arrayUnion, arrayRemove, limit, startAfter, onSnapshot, writeBatch, deleteField, Timestamp }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 // مرجع إلغاء الاشتراك في onSnapshot
@@ -1192,12 +1192,10 @@ window.openWork=async id=>{
   const chapBtn = G("wm-chapters-btn");
   if(chapBtn){
     try{
-      const chapSnap = await getDocs(query(collection(db,"chapters"), where("workId","==",id), limit(1)));
-      if(!chapSnap.empty){
+      const allChaps = await _loadChapters(id);
+      if(allChaps.length){
         chapBtn.style.display = "inline-flex";
-        // جلب عدد الفصول
-        const allChaps = await getDocs(query(collection(db,"chapters"), where("workId","==",id)));
-        chapBtn.textContent = `📚 الفصول (${allChaps.size})`;
+        chapBtn.textContent = `📚 الفصول (${allChaps.length})`;
       } else {
         chapBtn.style.display = "none";
       }
@@ -1858,6 +1856,29 @@ window._currentChapters = [];
 window._currentChapterIdx = 0;
 
 // فتح قائمة الفصول
+// الفصول المنشورة + المسودات والمجدولة (works/{id}/scheduled)
+async function _loadChapters(workId){
+  const pub=await getDocs(query(collection(db,"chapters"), where("workId","==",workId)));
+  const list=pub.docs.map(d=>({id:d.id,...d.data()}));
+  const sub=collection(db,"works",workId,"scheduled");
+  let extra=null;
+  if(CU){ try{ extra=await getDocs(sub); }catch(e){} } // صاحب العمل والأدمن يريان الكل
+  if(!extra){ try{ extra=await getDocs(query(sub, where("publishAt","<=",Timestamp.fromMillis(Date.now()-60000)))); }catch(e){} }
+  extra?.forEach(d=>list.push({id:d.id,...d.data(),_sub:true}));
+  return list.sort((a,b)=>(a.order||0)-(b.order||0));
+}
+const _chapterRef=()=>window._editChapterSub
+  ? doc(db,"works",window._editChapterWorkId,"scheduled",window._editChapterId)
+  : doc(db,"chapters",window._editChapterId);
+// undefined = تاريخ غير صالح، null = مسودة
+function _publishAt(p){
+  const m=V(p+"-mode");
+  if(m==="draft") return null;
+  if(m==="now") return serverTimestamp();
+  const t=new Date(V(p+"-date")).getTime();
+  return t>Date.now() ? Timestamp.fromMillis(t) : undefined;
+}
+
 window.openChapters = async (workId) => {
   const modal = G("m-chapters");
   if(!modal) return;
@@ -1868,18 +1889,14 @@ window.openChapters = async (workId) => {
 
   try {
     // بدون orderBy لتجنّب الحاجة إلى فهرس مركّب في Firestore؛ الترتيب يتم هنا
-    const snap = await getDocs(query(
-      collection(db,"chapters"),
-      where("workId","==",workId)
-    ));
+    const chaps = await _loadChapters(workId);
 
-    if(snap.empty){
+    if(!chaps.length){
       G("chapters-list").innerHTML = '<div class="empty-state">📭 لا توجد فصول بعد</div>';
       return;
     }
 
-    window._currentChapters = snap.docs.map(d=>({id:d.id,...d.data()}))
-      .sort((a,b)=>(a.order||0)-(b.order||0));
+    window._currentChapters = chaps;
     
     // آخر فصل قرأه المستخدم
     let lastRead = -1;
@@ -1894,7 +1911,7 @@ window.openChapters = async (workId) => {
       <div class="chapter-item ${i===lastRead?'chapter-last-read':''}" onclick="openChapterReader('${workId}',${i})">
         <div class="chapter-num">الفصل ${ch.order||i+1}</div>
         <div class="chapter-info">
-          <div class="chapter-title">${sanitize(ch.title||"فصل "+(i+1))}</div>
+          <div class="chapter-title">${sanitize(ch.title||"فصل "+(i+1))}${!ch._sub?"":!ch.publishAt?" 📝 مسودة":ch.publishAt.toMillis()>Date.now()?" ⏰ "+ch.publishAt.toDate().toLocaleString("ar-MA"):""}</div>
           <div class="chapter-meta">
             ${ch.pagesCount?`📄 ${ch.pagesCount} صفحة`:""}
             ${ch.createdAt?.toDate?` • ${_timeAgo(ch.createdAt.toDate())}`:""}
@@ -1963,6 +1980,12 @@ window.openEditChapter = (idx) => {
     const ch = (window._currentChapters||[])[idx];
     if(!ch){ toast("⚠️ تعذّر العثور على الفصل","w"); return; }
     window._editChapterId = ch.id;
+    window._editChapterSub = !!ch._sub;
+    const pending = !!ch._sub && (!ch.publishAt || ch.publishAt.toMillis()>Date.now());
+    G("ech-mode-row").style.display = pending ? "block" : "none";
+    G("ech-mode").value = pending && ch.publishAt ? "later" : "draft";
+    G("ech-date").style.display = pending && ch.publishAt ? "block" : "none";
+    G("ech-date").value = pending && ch.publishAt ? new Date(ch.publishAt.toMillis()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16) : "";
     window._editChapterWorkId = ch.workId || window._addChapterWorkId || window._wid;
     const m = G("m-edit-chapter");
     if(!m){ toast("⚠️ نافذة التعديل غير موجودة","w"); return; }
@@ -1982,9 +2005,12 @@ window.saveEditChapter = async () => {
   const pagesFiles = G("ech-pages")?.files || [];
   const pdfFile = G("ech-pdf")?.files?.[0];
   if(!title) return toast("⚠️ أدخل عنوان الفصل","w");
+  const pending = G("ech-mode-row").style.display!=="none";
+  if(pending && _publishAt("ech")===undefined) return toast("⚠️ اختر موعداً في المستقبل","w");
   setBL("btn-save-chapter", true);
   try{
     const upd = { title: sanitize(title), order };
+    if(pending) upd.publishAt = _publishAt("ech");
     if(pagesFiles.length){
       toast(`⏳ جاري رفع ${pagesFiles.length} صفحة...`);
       const pages = [];
@@ -1994,7 +2020,7 @@ window.saveEditChapter = async () => {
       toast("⏳ جاري رفع PDF...");
       upd.fileUrl = await githubUploadPDF(pdfFile); upd.pages = []; upd.pagesCount = 0;
     }
-    await updateDoc(doc(db,"chapters",id), upd);
+    await updateDoc(_chapterRef(), upd);
     closeModal("m-edit-chapter");
     toast("✅ تم حفظ التعديل");
     if(window._editChapterWorkId) window.openChapters(window._editChapterWorkId);
@@ -2007,7 +2033,7 @@ window.deleteEditChapter = async () => {
   if(!id || !CU) return;
   if(!confirm("هل تريد حذف هذا الفصل نهائياً؟")) return;
   try{
-    await deleteDoc(doc(db,"chapters",id));
+    await deleteDoc(_chapterRef());
     closeModal("m-edit-chapter");
     toast("🗑️ تم حذف الفصل");
     if(window._editChapterWorkId) window.openChapters(window._editChapterWorkId);
@@ -2025,6 +2051,8 @@ window.doAddChapter = async () => {
   if(!title) return toast("⚠️ أدخل عنوان الفصل","w");
   if(!pagesFiles.length && !pdfFile) return toast("⚠️ ارفع صور الصفحات أو PDF","w");
 
+  const mode = V("ch-mode");
+  if(_publishAt("ch")===undefined) return toast("⚠️ اختر موعداً في المستقبل","w");
   setBL("btn-add-chapter", true);
   try {
     let pages = [], fileUrl = "", pagesCount = 0;
@@ -2043,16 +2071,19 @@ window.doAddChapter = async () => {
       pagesCount = 0;
     }
 
-    await addDoc(collection(db,"chapters"),{
+    const data = {
       workId, title: sanitize(title), order, pages, fileUrl, pagesCount,
       authorId: CU.uid, createdAt: serverTimestamp()
-    });
+    };
+    if(mode==="now") await addDoc(collection(db,"chapters"), data);
+    else await addDoc(collection(db,"works",workId,"scheduled"), {...data, publishAt:_publishAt("ch")});
 
     closeModal("m-add-chapter");
     setTimeout(()=>{ if(workId && typeof openWork==="function") openWork(workId); }, 300);
-    toast(`✅ تم إضافة الفصل «${title}» بنجاح!`);
+    toast(mode==="now"?`✅ تم نشر الفصل «${title}»`:mode==="draft"?"📝 حُفظت المسودة":"⏰ تمت جدولة الفصل");
+    G("ch-mode").value="now"; G("ch-date").style.display="none";
     // إرسال إشعار للمتابعين (local notification للمبدع نفسه كتأكيد)
-    _sendBrowserNotif(
+    if(mode==="now") _sendBrowserNotif(
       `📚 ${window._wd?.title||"عمل جديد"}`,
       `تم نشر الفصل: ${sanitize(title)} ✅`,
       window._wd?.coverUrl||"",
@@ -2062,15 +2093,14 @@ window.doAddChapter = async () => {
     // تحديث زر الفصول في work modal
     const chapBtn = G("wm-chapters-btn");
     if(chapBtn){
-      const allChaps = await getDocs(query(collection(db,"chapters"), where("workId","==",workId)));
+      const allChaps = await _loadChapters(workId);
       chapBtn.style.display = "inline-flex";
-      chapBtn.textContent = `📚 الفصول (${allChaps.size})`;
-      window._currentChapters = allChaps.docs.map(d=>({id:d.id,...d.data()}))
-        .sort((a,b)=>(a.order||0)-(b.order||0));
+      chapBtn.textContent = `📚 الفصول (${allChaps.length})`;
+      window._currentChapters = allChaps;
     }
 
     // إشعار للمتابعين
-    if(CUD?.followers?.length){
+    if(mode==="now" && CUD?.followers?.length){
       const notifBatch = CUD.followers.slice(0,20);
       await Promise.all(notifBatch.map(fUid =>
         addDoc(collection(db,"notifications"),{
@@ -5532,6 +5562,16 @@ if("serviceWorker" in navigator){
       <input class="mi" id="ech-pdf" type="file" accept="application/pdf">
     </div>
     <div style="font-size:.74rem;color:var(--mu);margin:.2rem 0 .6rem">إن لم تختر ملفاً جديداً يبقى الملف الحالي كما هو.</div>
+    <div id="ech-mode-row">
+      <div class="fg"><label>🗓 حالة النشر</label>
+        <select class="mi" id="ech-mode" onchange="G('ech-date').style.display=this.value==='later'?'block':'none'">
+          <option value="now">انشر الآن</option>
+          <option value="draft">احفظ كمسودة</option>
+          <option value="later">جدولة</option>
+        </select>
+        <input class="mi" id="ech-date" type="datetime-local" style="display:none">
+      </div>
+    </div>
     <button class="msub" id="btn-save-chapter" onclick="saveEditChapter()">💾 حفظ التعديل</button>
     <button onclick="deleteEditChapter()" style="margin-top:.6rem;width:100%;background:transparent;border:1px solid rgba(232,25,44,.4);color:var(--red);border-radius:10px;padding:.6rem;cursor:pointer;font-family:'Tajawal';font-weight:700">🗑️ حذف الفصل</button>
   </div>
@@ -5555,7 +5595,17 @@ if("serviceWorker" in navigator){
     <div class="fg"><label>📄 ملف PDF</label>
       <input class="mi" id="ch-pdf" type="file" accept="application/pdf">
     </div>
-    <button class="msub" id="btn-add-chapter" onclick="doAddChapter()">🚀 نشر الفصل</button>
+    <div id="ch-mode-row">
+      <div class="fg"><label>🗓 حالة النشر</label>
+        <select class="mi" id="ch-mode" onchange="G('ch-date').style.display=this.value==='later'?'block':'none'">
+          <option value="now">انشر الآن</option>
+          <option value="draft">احفظ كمسودة</option>
+          <option value="later">جدولة</option>
+        </select>
+        <input class="mi" id="ch-date" type="datetime-local" style="display:none">
+      </div>
+    </div>
+    <button class="msub" id="btn-add-chapter" onclick="doAddChapter()">🚀 حفظ الفصل</button>
   </div>
 </div>
 
