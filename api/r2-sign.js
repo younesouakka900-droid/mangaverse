@@ -86,6 +86,9 @@ export default async function handler(req, res) {
   const user = await verifyFirebaseUser(req);
   if (!user) return res.status(401).json({ error: 'يجب تسجيل الدخول أولاً' });
 
+  // 401 حتى لا يلجأ المتصفح إلى طريقة الرفع الاحتياطية
+  if (!user.emailVerified) return res.status(401).json({ error: 'فعّل بريدك الإلكتروني أولاً' });
+
   const { fileName, size, contentType } = req.body || {};
   if (typeof fileName !== 'string' || !fileName) {
     return res.status(400).json({ error: 'اسم الملف مطلوب' });
@@ -93,7 +96,7 @@ export default async function handler(req, res) {
   if (contentType !== 'application/pdf') {
     return res.status(400).json({ error: 'يُسمح برفع ملفات PDF فقط' });
   }
-  if (typeof size !== 'number' || !(size > 0) || size > MAX_SIZE) {
+  if (!Number.isInteger(size) || !(size > 0) || size > MAX_SIZE) {
     return res.status(400).json({ error: 'حجم الملف غير مقبول (الحد 100MB)' });
   }
 
@@ -115,7 +118,8 @@ export default async function handler(req, res) {
     method: 'PUT',
     host: `${ACCOUNT_ID}.r2.cloudflarestorage.com`,
     path: `/${BUCKET}/${key}`,
-    headers: { 'content-type': 'application/pdf' },
+    // توقيع الحجم: يرفض R2 أي ملف يختلف حجمه عن المصرّح به
+    headers: { 'content-type': 'application/pdf', 'content-length': String(size) },
     accessKeyId,
     secretAccessKey,
     region: 'auto',
