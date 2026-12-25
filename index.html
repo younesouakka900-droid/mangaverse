@@ -580,7 +580,7 @@ window.doPublish=async()=>{
   if(!desc)  return toast("⚠️ يرجى كتابة وصف العمل","w");
   if(!coverFile) return toast("⚠️ يرجى رفع صورة غلاف للعمل","w");
   // للروايات: يكفي النص المباشر أو PDF أو رابط
-  if(status !== "قريباً" && !novelContent && !pdfFile && !extUrl && pagesFiles.length===0)
+  if(status !== "قريباً" && !novelContent && !pdfFile && !extUrl && pagesFiles.length===0 && !audioUrl && !rssUrl)
     return toast("⚠️ يرجى رفع ملف أو كتابة النص أو إدخال رابط","w");
 
   setBL("btn-pub",true);
@@ -740,6 +740,7 @@ window.setTypeTab = (btn, type) => {
   document.querySelectorAll(".ttab").forEach(b => b.classList.remove("active"));
   btn.classList.add("active");
   window._filterType = type;
+  window._gridAll = false;
   // تحديث chip التصنيف في الفلاتر المتقدمة أيضاً
   document.querySelectorAll("#adv-type-chips .achip").forEach(b => {
     b.classList.toggle("active", b.dataset.val === type);
@@ -751,11 +752,67 @@ window.setTypeTab = (btn, type) => {
 window._searchQ    = "";
 window._noMore     = false;
 
+// ─── رفوف أعمال المنصة ───
+window.MV_SHELVES = [
+  {key:"رواية", title:"الروايات"}, {key:"قصة قصيرة", title:"القصص القصيرة"},
+  {key:"صوتيات", title:"البودكاست والقصص الصوتية"}, {key:"كتاب", title:"الكتب"},
+  {key:"مانجا وويبتون", title:"المانجا والويبتون", types:["مانجا","ويبتون"]},
+  {key:"رواية مصورة", title:"الروايات المصورة"}, {key:"مجلة", title:"المجلات"},
+  {key:"كتب محظورة", title:"كتب محظورة"}
+];
+window.mvTypes = k => MV_SHELVES.find(x=>x.key===k)?.types || [k];
+window.mvInType = (w,k) => k==="صوتيات"
+  ? !!(["قصة صوتية","بودكاست"].includes(w.type) || w.audioUrl || w.rssUrl)
+  : mvTypes(k).includes(w.type);
+window._wseq = 0;
+window._gridAll = false;
+function mvTypeQuery(k){
+  if(k==="صوتيات") return query(collection(db,"works"), orderBy("createdAt","desc"), limit(300));
+  const t = mvTypes(k);
+  const old = Object.keys(MV_OLD_TYPES);
+  return query(collection(db,"works"), where("type","in", t.includes("كتاب") ? [...t,...old] : t));
+}
+function mvSorted(snap){
+  return snap.docs.map(d=>mvNorm({id:d.id,...d.data()}))
+    .sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
+}
+window.mvShowAll = key => {
+  window._gridAll = key==="all";
+  window._filterType = key;
+  document.querySelectorAll(".ttab").forEach(b=>b.classList.toggle("active", b.dataset.type===key));
+  loadWorks("all","");
+  G("browse-sec")?.scrollIntoView({behavior:"smooth"});
+};
+async function mvShelves(grid, seq){
+  try{
+    const snap = await getDocs(query(collection(db,"works"), orderBy("createdAt","desc"), limit(80)));
+    if(seq!==window._wseq) return;
+    const works = mvSorted(snap);
+    if(!works.length){ grid.innerHTML='<div class="empty-state">📭 لا توجد أعمال بعد</div>'; return; }
+    const shelf = (title,list,key) => !list.length ? "" : `<div class="shelf">
+      <div class="shelf-head"><h3>${title}</h3>${key?`<button type="button" onclick="mvShowAll('${key}')">عرض الكل</button>`:""}</div>
+      <div class="shelf-row">${list.slice(0,12).map(w=>workCard(w)).join("")}</div></div>`;
+    grid.classList.add("shelves-mode");
+    grid.innerHTML = shelf("أُضيف حديثاً", works)
+      + MV_SHELVES.map(x=>shelf(x.title, works.filter(w=>mvInType(w,x.key)), x.key)).join("")
+      + `<button type="button" class="shelf-all" onclick="mvShowAll('all')">عرض كل الأعمال</button>`;
+  }catch(e){
+    if(seq===window._wseq) grid.innerHTML=`<div class="empty-state">❌ خطأ: ${e.message||e}</div>`;
+  }
+}
+
 window.loadWorks=async(filterGenre="all", searchQ="", append=false)=>{
   const grid=G("works-grid");
   if(!grid) return;
   window._filterGenre = filterGenre;
   window._searchQ     = searchQ;
+  const seq = ++window._wseq;
+  const type = window._filterType || "all";
+  if(filterGenre==="all" && !searchQ && type==="all" && !window._gridAll && !append){
+    _updateLoadMoreBtn(false);
+    return mvShelves(grid, seq);
+  }
+  grid.classList.remove("shelves-mode");
 
   if(!append){
     window._lastDoc = null;
@@ -765,7 +822,9 @@ window.loadWorks=async(filterGenre="all", searchQ="", append=false)=>{
 
   try{
     let q;
-    if(filterGenre==="all" && !searchQ){
+    if(type!=="all"){
+      q = mvTypeQuery(type);
+    } else if(filterGenre==="all" && !searchQ){
       q = window._lastDoc
         ? query(collection(db,"works"), orderBy("createdAt","desc"), startAfter(window._lastDoc), limit(12))
         : query(collection(db,"works"), orderBy("createdAt","desc"), limit(12));
@@ -775,12 +834,12 @@ window.loadWorks=async(filterGenre="all", searchQ="", append=false)=>{
     }
 
     const snap = await getDocs(q);
-    let works=[];
-    snap.forEach(d=>works.push(mvNorm({id:d.id,...d.data()})));
+    if(seq!==window._wseq) return;
+    let works = mvSorted(snap);
 
     // فلتر النوع (تبويبات)
     if(window._filterType && window._filterType !== "all")
-      works = works.filter(w => w.type === window._filterType);
+      works = works.filter(w => mvInType(w, window._filterType));
     // فلتر النوع الأدبي (Genre)
     if(filterGenre!=="all") works=works.filter(w=>mvMatch(w,filterGenre));
     if(searchQ){
@@ -802,7 +861,7 @@ window.loadWorks=async(filterGenre="all", searchQ="", append=false)=>{
 
     // آخر document للـ pagination
     if(snap.docs.length>0) window._lastDoc = snap.docs[snap.docs.length-1];
-    if(snap.docs.length < 12) window._noMore = true;
+    if(type!=="all" || snap.docs.length < 12) window._noMore = true;
 
     const html = works.map(w=>workCard(w)).join("");
     if(append){
@@ -1101,6 +1160,7 @@ window.openWork=async id=>{
     rb.textContent="📖 قراءة الرواية";
     rb.onclick=()=>{ closeModal("m-work"); openNovelReader(w,[],0); };
   } else { rb.textContent="📄 لا يوجد ملف"; rb.onclick=()=>{}; }
+  rb.style.display = (!w.fileUrl && !w.novelContent && !w.pages?.length && (w.audioUrl||w.rssUrl)) ? "none" : "";
 
   // أعمال مشابهة
   loadSimilarWorks(id, w.genre||"", w.type||"");
@@ -3074,24 +3134,31 @@ window.applyAdvSearch = () => {
 window.loadWorksAdvanced = async (searchQ, filters) => {
   const grid = G("works-grid");
   if(!grid) return;
+  if(!searchQ && filters.sort==="newest" && ["type","genre","sub","status","rating","origin"].every(k=>!filters[k]||filters[k]==="all")){
+    window._gridAll = false; window._filterType = "all";
+    return loadWorks("all","");
+  }
+  const seq = ++window._wseq;
+  grid.classList.remove("shelves-mode");
+  _updateLoadMoreBtn(false);
   grid.innerHTML = '<div class="empty-state"><span class="spin">⏳</span> جاري البحث...</div>';
 
   try {
     // جلب الأعمال مع مراعاة الترتيب
     let baseQuery;
     // جلب الأعمال دائماً بـ createdAt ثم ترتيب محلي
-    baseQuery = query(collection(db,"works"), orderBy("createdAt","desc"), limit(80));
+    baseQuery = filters.type!=="all" ? mvTypeQuery(filters.type) : query(collection(db,"works"), orderBy("createdAt","desc"), limit(80));
 
     const snap = await getDocs(baseQuery);
-    let works = [];
-    snap.forEach(d => works.push(mvNorm({id:d.id,...d.data()})));
+    if(seq!==window._wseq) return;
+    let works = mvSorted(snap);
 
     // ترتيب محلي حسب الاختيار
     if(filters.sort === "views") works.sort((a,b)=>(b.views||0)-(a.views||0));
     else if(filters.sort === "likes") works.sort((a,b)=>(b.likes||0)-(a.likes||0));
 
     // فلترة محلية
-    if(filters.type   !== "all") works = works.filter(w => w.type   === filters.type);
+    if(filters.type   !== "all") works = works.filter(w => mvInType(w, filters.type));
     if(filters.genre  !== "all") works = works.filter(w => mvMatch(w, filters.genre));
     if(filters.sub && filters.sub !== "all") works = works.filter(w => w.subGenre === filters.sub);
     if(filters.status !== "all") works = works.filter(w => w.status === filters.status);
@@ -3562,6 +3629,15 @@ body.light-mode .fbtn{border-color:rgba(0,0,0,.15);color:#555;}
 .trend-nav button:hover{border-color:var(--red);color:var(--red);}
 @media (hover:hover) and (min-width:700px){.trend-nav{display:flex;}#trending-grid > .trending-card{flex-basis:180px;}}
 body.light-mode #trending-sec{background:#f0f2f5 !important;}
+.works-grid.shelves-mode{display:block !important;}
+.shelf{margin-bottom:1.6rem;}
+.shelf-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:.7rem;}
+.shelf-head h3{font-size:1.05rem;font-weight:900;}
+.shelf-head button,.shelf-all{background:transparent;border:1.5px solid var(--br);color:var(--mu);border-radius:8px;padding:.35rem .9rem;font-family:'Tajawal';font-weight:700;cursor:pointer;}
+.shelf-row{display:flex;gap:.8rem;overflow-x:auto;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;padding-bottom:.5rem;}
+.shelf-row > .work-card{flex:0 0 150px;scroll-snap-align:start;}
+.shelf-all{display:block;margin:0 auto;}
+@media (min-width:700px){.shelf-row > .work-card{flex-basis:180px;}}
 /* theme toggle btn */
 .theme-btn{background:transparent;border:1.5px solid var(--br);border-radius:8px;color:var(--w);cursor:pointer;font-size:1rem;padding:.42rem .7rem;transition:all .3s;line-height:1;}
 .theme-btn:hover{border-color:var(--gold);transform:rotate(20deg);}
@@ -5600,7 +5676,7 @@ if("serviceWorker" in navigator){
       <div>
         <div class="fg"><label>اسم العمل *</label><input class="fc" id="w-title" type="text" placeholder="مثال: ظلال القدر"></div>
         <div class="fg"><label>التصنيف *</label>
-          <select class="fc" id="w-type"><option value="">اختر التصنيف</option><option>مانجا</option><option>ويبتون</option><option>رواية مصورة</option><option>رواية</option><option>قصة قصيرة</option><option>كتاب</option><option>مجلة</option><option>كتب محظورة</option></select>
+          <select class="fc" id="w-type"><option value="">اختر التصنيف</option><option>مانجا</option><option>ويبتون</option><option>رواية مصورة</option><option>رواية</option><option>قصة قصيرة</option><option>كتاب</option><option>مجلة</option><option>قصة صوتية</option><option>بودكاست</option><option>كتب محظورة</option></select>
         </div>
         <div class="fg"><label>النوع *</label>
           <select class="fc" id="w-genre"></select>
@@ -6437,6 +6513,8 @@ if("serviceWorker" in navigator){
                 <button class="achip" data-val="قصة قصيرة" onclick="setAdvChip(this,'type')">قصة قصيرة</button>
                 <button class="achip" data-val="كتاب" onclick="setAdvChip(this,'type')">كتاب</button>
                 <button class="achip" data-val="مجلة" onclick="setAdvChip(this,'type')">مجلة</button>
+                <button class="achip" data-val="قصة صوتية" onclick="setAdvChip(this,'type')">قصة صوتية</button>
+                <button class="achip" data-val="بودكاست" onclick="setAdvChip(this,'type')">بودكاست</button>
                 <button class="achip" data-val="كتب محظورة" onclick="setAdvChip(this,'type')">كتب محظورة</button>
               </div>
             </div>
@@ -6518,6 +6596,7 @@ if("serviceWorker" in navigator){
         <button class="ttab" data-type="قصة قصيرة" onclick="setTypeTab(this,'قصة قصيرة')">✒️ قصة قصيرة</button>
         <button class="ttab" data-type="كتاب" onclick="setTypeTab(this,'كتاب')">📕 كتاب</button>
         <button class="ttab" data-type="مجلة" onclick="setTypeTab(this,'مجلة')">📰 مجلة</button>
+        <button class="ttab" data-type="صوتيات" onclick="setTypeTab(this,'صوتيات')">🎧 صوتيات</button>
       </div>
 
       <div class="works-grid" id="works-grid">
@@ -6762,7 +6841,7 @@ if("serviceWorker" in navigator){
       <div>
         <div class="fg"><label>اسم العمل *</label><input class="fc" id="ew-title" type="text"></div>
         <div class="fg"><label>التصنيف</label>
-          <select class="fc" id="ew-type"><option value="">اختر</option><option>مانجا</option><option>ويبتون</option><option>رواية مصورة</option><option>رواية</option><option>قصة قصيرة</option><option>كتاب</option><option>مجلة</option><option>كتب محظورة</option></select>
+          <select class="fc" id="ew-type"><option value="">اختر</option><option>مانجا</option><option>ويبتون</option><option>رواية مصورة</option><option>رواية</option><option>قصة قصيرة</option><option>كتاب</option><option>مجلة</option><option>قصة صوتية</option><option>بودكاست</option><option>كتب محظورة</option></select>
         </div>
         <div class="fg"><label>النوع</label>
           <select class="fc" id="ew-genre"></select>
