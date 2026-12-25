@@ -290,6 +290,8 @@ function _cleanUrl(url){
 function _plain(v){
   return String(v||"").replace(/&quot;/g,'"').replace(/&#x27;/g,"'").replace(/&#x2F;/g,"/").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&amp;/g,"&");
 }
+// سنة صالحة أو فراغ
+function mvYear(id){ const n=parseInt(V(id),10); return n>=1000 && n<=2100 ? n : ""; }
 function sanitize(str){
   if(!str) return "";
   return String(str)
@@ -615,12 +617,94 @@ function setCoverUI(url){
 // ─── PUBLISH WORK ───
 // ─── Rate Limiting: منع نشر متكرر سريع ───
 let _lastPublishTime = 0;
-window.doPublish=async()=>{
+function mvResetPublish(){
+    ["w-title","w-desc","w-url","w-support","w-audio","w-rss","w-trailer","w-novel-content"].forEach(id=>{const el=G(id);if(el)el.value="";});
+    ["w-cover-file","w-pdf-file","w-pages","w-type","w-genre","w-warning"].forEach(id=>{const el=G(id);if(el)el.value="";}); mvGenresFor("w"); document.getElementById("w-creation-type") && (document.getElementById("w-creation-type").value=""); if(typeof resetCreationType==="function") resetCreationType();
+    const ws=G("w-status"); if(ws) ws.value="مستمر";
+    G("cover-prev")?.style&&(G("cover-prev").style.display="none");
+    G("pages-count").textContent="";
+    G("novel-pub-wrap")?.classList.remove("show");
+    const cc=G("nv-char-count"); if(cc) cc.textContent="0 حرف";
+    window._draft=null; G("draft-note").textContent=""; G("w-year").value=""; G("w-date").value="";
+}
+
+// ─── مسودات الأعمال ───
+window.mvNewWork=()=>{ mvResetPublish(); G("drafts-list").innerHTML=""; };
+window.mvDrafts=async()=>{
   if(!CU) return openModal("m-auth");
+  const box=G("drafts-list"); box.textContent="⏳";
+  try{
+    const snap=await getDocs(collection(db,"users",CU.uid,"drafts"));
+    box.textContent=snap.empty?"لا توجد مسودات":"";
+    snap.docs.sort((a,b)=>(b.data().updatedAt?.seconds||0)-(a.data().updatedAt?.seconds||0)).forEach(x=>{
+      const d={id:x.id,...x.data()}, row=document.createElement("div");
+      row.style.cssText="display:flex;gap:.4rem;margin:.35rem 0";
+      const open=document.createElement("button"); open.type="button"; open.className="achip"; open.style.flex="1"; open.textContent=d.scheduled&&d.publishAt ? "⏰ "+d.title+" — "+d.publishAt.toDate().toLocaleString("ar-MA") : "📝 "+d.title;
+      open.onclick=()=>{
+        mvResetPublish(); window._draft=d;
+        const set=(id,v)=>{const el=G(id); if(el) el.value=v||"";};
+        set("w-type",d.type); G("w-type").dispatchEvent(new Event("change"));
+        set("w-genre",d.genre); mvSubs("w",d.subGenre||"");
+        set("w-year",d.releaseYear); set("w-title",d.title); set("w-desc",d.desc); set("w-warning",d.warning); set("w-status",d.status||"مستمر");
+        set("w-novel-content",d.novelContent); set("w-url",d.fileType==="link"?d.fileUrl:""); set("w-support",d.supportUrl);
+        set("w-date",d.publishAt ? new Date(d.publishAt.toMillis()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16) : ""); set("w-audio",d.audioUrl); set("w-rss",d.rssUrl); set("w-trailer",d.trailerUrl);
+        G("draft-note").textContent="تعدّل المسودة: "+d.title+(d.coverUrl?" — الغلاف محفوظ":"")+(d.fileType==="pdf"?" — PDF محفوظ":"")+(d.pages?.length?" — الصور محفوظة":"");
+        box.innerHTML="";
+      };
+      const del=document.createElement("button"); del.type="button"; del.className="achip"; del.textContent="🗑";
+      del.onclick=async()=>{
+        if(del.textContent==="🗑"){ del.textContent="تأكيد الحذف؟"; return; }
+        await deleteDoc(x.ref); if(window._draft?.id===d.id) mvResetPublish(); mvDrafts();
+      };
+      row.append(open,del); box.appendChild(row);
+    });
+  }catch(e){ box.textContent="❌ تعذّر تحميل المسودات: "+e.message; }
+};
+
+// نشر الأعمال المجدولة التي حان موعدها (عند وجود صاحبها في الموقع)
+let _duePublishing=false;
+async function mvPublishDue(){
+  const user=auth.currentUser;
+  if(!user || _duePublishing) return;
+  _duePublishing=true;
+  try{
+    const snap=await getDocs(query(collection(db,"users",user.uid,"drafts"), where("scheduled","==",true)));
+    const due=snap.docs.filter(x=>x.data().publishAt?.toMillis()<=Date.now());
+    if(due.length){
+      const me=(await getDoc(doc(db,"users",user.uid))).data()||{};
+      let done=0;
+      for(const x of due){
+        try{
+          const {updatedAt,publishAt,scheduled,...d}=x.data();
+          // نفس المعرّف يمنع تكرار النشر
+          await setDoc(doc(db,"works",x.id),{
+            ...d, title:sanitize(d.title), desc:sanitize(d.desc), status:d.status||"مستمر",
+            authorId:user.uid, authorName:user.displayName,
+            authorAvatar:me.avatarUrl||"", authorVerified:me.verified||false, authorPoints:me.points||0,
+            createdAt:serverTimestamp(),
+            humanBadge:d.creationType==="human", aiAssisted:d.creationType==="ai", aiGenerated:d.creationType==="aigen",
+            views:0, likes:0, bookmarkCount:0, rating:0, ratingCount:0, ratings:{}, comments:[]
+          });
+          await deleteDoc(x.ref);
+          await setDoc(doc(db,"users",user.uid),{worksCount:increment(1)},{merge:true});
+          done++; toast("📢 نُشرت «"+d.title+"» في موعدها");
+        }catch(e){ console.warn("scheduled publish",e); }
+      }
+      if(done){ window._lastDoc=null; loadWorks(); }
+    }
+  }catch(e){ console.warn("scheduled publish",e); }
+  _duePublishing=false;
+}
+onAuthStateChanged(auth, u=>{ if(u) setTimeout(mvPublishDue, 4000); });
+setInterval(mvPublishDue, 60000);
+
+window.doPublish=async(asDraft)=>{
+  if(!CU) return openModal("m-auth");
+  const d0 = window._draft || {}; // المسودة المفتوحة إن وجدت
   const now = Date.now();
-  if(now - _lastPublishTime < 30000) return toast("⚠️ انتظر 30 ثانية بين كل نشر وآخر","w");
+  if(!asDraft && now - _lastPublishTime < 30000) return toast("⚠️ انتظر 30 ثانية بين كل نشر وآخر","w");
   const title=V("w-title"),type=V("w-type"),genre=V("w-genre"),desc=V("w-desc"),status=V("w-status");
-  const creationType = document.getElementById("w-creation-type")?.value || "";
+  const creationType = document.getElementById("w-creation-type")?.value || d0.creationType || "";
   const humanBadge = creationType === "human";
   const aiAssisted = creationType === "ai";
   const aiGenerated = creationType === "aigen";
@@ -633,26 +717,36 @@ window.doPublish=async()=>{
   const isNovelType = ["رواية","قصة قصيرة","كتاب"].includes(type);
 
   if(!title) return toast("⚠️ يرجى إدخال اسم العمل","w");
-  if(!type)  return toast("⚠️ يرجى اختيار التصنيف","w");
-  if(!genre) return toast("⚠️ يرجى اختيار النوع","w");
-  if(!desc)  return toast("⚠️ يرجى كتابة وصف العمل","w");
-  if(!coverFile) return toast("⚠️ يرجى رفع صورة غلاف للعمل","w");
+  if(!asDraft && !type)  return toast("⚠️ يرجى اختيار التصنيف","w");
+  if(!asDraft && !genre) return toast("⚠️ يرجى اختيار النوع","w");
+  if(!asDraft && !desc)  return toast("⚠️ يرجى كتابة وصف العمل","w");
+  if(!asDraft && !coverFile && !d0.coverUrl) return toast("⚠️ يرجى رفع صورة غلاف للعمل","w");
   // للروايات: يكفي النص المباشر أو PDF أو رابط
-  if(status !== "قريباً" && !novelContent && !pdfFile && !extUrl && pagesFiles.length===0 && !audioUrl && !rssUrl)
+  if(!asDraft && !d0.fileUrl && !d0.pages?.length && status !== "قريباً" && !novelContent && !pdfFile && !extUrl && pagesFiles.length===0 && !audioUrl && !rssUrl)
     return toast("⚠️ يرجى رفع ملف أو كتابة النص أو إدخال رابط","w");
+
+  const at = V("w-date") ? new Date(V("w-date")).getTime() : 0;
+  if(!asDraft && at && at<=Date.now()) return toast("⚠️ اختر موعداً في المستقبل أو اترك الخانة فارغة","w");
+  const later = !asDraft && at>0;
 
   setBL("btn-pub",true);
   try{
-    _lastPublishTime = Date.now();
-    toast("⏳ جاري معالجة صورة الغلاف...");
-    const watermarkedCover = await window.addWatermarkToImage(coverFile);
-    toast("⏳ جاري رفع صورة الغلاف...");
-    const coverUrl = await cloudinaryUpload(watermarkedCover);
+    if(!asDraft) _lastPublishTime = Date.now();
+    let coverUrl = d0.coverUrl||"";
+    if(coverFile){
+      toast("⏳ جاري معالجة صورة الغلاف...");
+      const watermarkedCover = await window.addWatermarkToImage(coverFile);
+      toast("⏳ جاري رفع صورة الغلاف...");
+      coverUrl = await cloudinaryUpload(watermarkedCover);
+    }
 
-    let fileUrl=extUrl||"", fileName="", fileType=status==="قريباً"?"coming-soon":"link", pages=[];
+    const keep = d0.fileType==="pdf" && !extUrl;
+    let fileUrl=extUrl||(keep?d0.fileUrl:""), fileName=keep?d0.fileName:"", pages=d0.pages||[];
+    let fileType=status==="قريباً"?"coming-soon":keep?"pdf":pages.length?"pages":"link";
 
     if(status !== "قريباً" && pagesFiles.length>0){
       toast(`⏳ جاري رفع ${pagesFiles.length} صورة...`);
+      pages=[];
       for(let i=0;i<pagesFiles.length;i++){
         const url = await cloudinaryUpload(pagesFiles[i]);
         pages.push(url);
@@ -660,6 +754,7 @@ window.doPublish=async()=>{
       }
       fileType="pages";
     } else if(status !== "قريباً" && pdfFile && !extUrl){
+      pages=[];
       if(pdfFile.size>50*1024*1024) return toast("⚠️ PDF أكبر من 50MB","w");
       toast("⏳ جاري رفع PDF...");
       fileUrl  = await cloudinaryUpload(pdfFile);
@@ -670,8 +765,17 @@ window.doPublish=async()=>{
     // إذا كتب نصاً مباشراً → fileType = novel
     if(novelContent && fileType==="link" && !extUrl) fileType="novel";
 
+    if(asDraft || later){
+      const ref = d0.id ? doc(db,"users",CU.uid,"drafts",d0.id) : doc(collection(db,"users",CU.uid,"drafts"));
+      const data = { releaseYear:mvYear("w-year"), title, type, genre, subGenre:V("w-sub"), warning:V("w-warning"), desc, status, coverUrl,
+        fileUrl, fileName, fileType, pages, novelContent, supportUrl, audioUrl, rssUrl, trailerUrl, creationType };
+      await setDoc(ref, {...data, updatedAt:serverTimestamp(), publishAt: at ? Timestamp.fromMillis(at) : null, scheduled: later});
+      mvResetPublish(); closeModal("m-publish"); toast(later ? "⏰ جُدولت «"+title+"»" : "📝 حُفظت المسودة «"+title+"»");
+      setBL("btn-pub",false); return;
+    }
+
     await addDoc(collection(db,"works"),{
-      title:sanitize(title), type, genre, subGenre:V("w-sub"), warning:V("w-warning"), desc:sanitize(desc),
+      title:sanitize(title), releaseYear:mvYear("w-year"), type, genre, subGenre:V("w-sub"), warning:V("w-warning"), desc:sanitize(desc),
       status:status||"مستمر", coverUrl,
       fileUrl, fileName, fileType, pages,
       novelContent: novelContent||"",
@@ -689,13 +793,8 @@ window.doPublish=async()=>{
     });
     await setDoc(doc(db,"users",CU.uid),{worksCount:increment(1)},{merge:true});
     updateUserPoints(CU.uid);
-    ["w-title","w-desc","w-url","w-support","w-audio","w-rss","w-trailer","w-novel-content"].forEach(id=>{const el=G(id);if(el)el.value="";});
-    ["w-cover-file","w-pdf-file","w-pages","w-type","w-genre","w-warning"].forEach(id=>{const el=G(id);if(el)el.value="";}); mvGenresFor("w"); document.getElementById("w-creation-type") && (document.getElementById("w-creation-type").value=""); if(typeof resetCreationType==="function") resetCreationType();
-    const ws=G("w-status"); if(ws) ws.value="مستمر";
-    G("cover-prev")?.style&&(G("cover-prev").style.display="none");
-    G("pages-count").textContent="";
-    G("novel-pub-wrap")?.classList.remove("show");
-    const cc=G("nv-char-count"); if(cc) cc.textContent="0 حرف";
+    if(d0.id) await deleteDoc(doc(db,"users",CU.uid,"drafts",d0.id)).catch(()=>{});
+    mvResetPublish();
     closeModal("m-publish");
     toast("🎉 تم نشر «"+title+"» بنجاح!");
     window._lastDoc=null; loadWorks(); loadHeroSlider();
@@ -1190,6 +1289,9 @@ window.openWork=async id=>{
   mvNorm(w);
   G("wm-genre").textContent  = [w.genre, w.subGenre, w.type, w.warning && "⚠️ "+w.warning].filter(Boolean).join(" • ");
   G("wm-desc").textContent   = _plain(w.desc||"لا يوجد وصف");
+  let yr=G("wm-year");
+  if(!yr){ yr=document.createElement("div"); yr.id="wm-year"; yr.style.cssText="margin:.5rem 0;font-weight:700"; G("wm-desc").before(yr); }
+  yr.textContent=w.releaseYear ? "📆 الإصدار: "+w.releaseYear : "";
   G("wm-views").textContent  = `👁 ${(w.views||0)+1}  ❤️ ${w.likes||0}  🔖 ${w.bookmarkCount||0}`;
 
   // rating
@@ -1449,6 +1551,7 @@ window.openEditWork=w=>{
   G("ew-status").value  = w.status||"مستمر";
   G("ew-type").value    = w.type||"";
   mvGenresFor("ew");
+  G("ew-year").value = w.releaseYear||"";
   G("ew-genre").value   = w.genre||"";
   mvSubs("ew", w.subGenre||"");
   G("ew-warning").value = w.warning||"";
@@ -1464,7 +1567,7 @@ window.doEditWork=async()=>{
   setBL("btn-ew",true);
   try{
     const ts  = Date.now();
-    const upd = { title:sanitize(title), desc:sanitize(desc), status, type, genre, subGenre:V("ew-sub"), warning:V("ew-warning"), supportUrl, audioUrl, rssUrl, trailerUrl };
+    const upd = { releaseYear:mvYear("ew-year"), title:sanitize(title), desc:sanitize(desc), status, type, genre, subGenre:V("ew-sub"), warning:V("ew-warning"), supportUrl, audioUrl, rssUrl, trailerUrl };
 
     // غلاف جديد → Firebase Storage
     const coverFile=G("ew-cover-file").files[0];
@@ -5817,6 +5920,7 @@ if("serviceWorker" in navigator){
         <div id="coming-soon-note" style="display:none;background:rgba(232,25,44,.08);border:1px solid rgba(232,25,44,.25);border-radius:12px;padding:.8rem 1rem;margin-bottom:.8rem;font-size:.82rem;color:rgba(255,255,255,.7);">
   🔜 <strong style="color:var(--red)">وضع قريباً:</strong> سيظهر عملك كإعلان للقراء مع صورة الغلاف والوصف فقط — بدون رفع ملف.
 </div>
+<div class="fg"><label class="opt">📆 سنة الإصدار</label><input class="fc" id="w-year" type="number" inputmode="numeric" min="1000" max="2100" placeholder="مثال: 2025"></div>
 <div class="fg"><label>وصف العمل *</label><textarea class="fc" id="w-desc" rows="4" placeholder="اكتب ملخصاً مثيراً..."></textarea></div>
         <!-- حقل نص الرواية — يظهر فقط عند اختيار رواية أو كتاب -->
         <div class="novel-pub-wrap" id="novel-pub-wrap">
@@ -5921,7 +6025,15 @@ if("serviceWorker" in navigator){
       </div>
       <input type="hidden" id="w-creation-type" value="">
     </div>
+    <div class="fg"><label class="opt">📅 موعد النشر (اتركه فارغاً للنشر الآن)</label><input class="fc" id="w-date" type="datetime-local"></div>
     <button class="sbtn" id="btn-pub" onclick="doPublish()">🚀 نشر العمل الآن</button>
+    <div style="display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.6rem">
+      <button type="button" class="achip" onclick="doPublish(true)">💾 حفظ كمسودة</button>
+      <button type="button" class="achip" onclick="mvDrafts()">📝 مسوداتي</button>
+      <button type="button" class="achip" onclick="mvNewWork()">➕ عمل جديد</button>
+    </div>
+    <div id="draft-note" style="margin-top:.4rem;font-size:.8rem;color:var(--mu)"></div>
+    <div id="drafts-list"></div>
   </div>
 </div>
 
@@ -6982,7 +7094,8 @@ if("serviceWorker" in navigator){
         <div class="fg"><label>حالة العمل</label>
           <select class="fc" id="ew-status"><option value="مستمر">🔄 مستمر</option><option value="مكتمل">✅ مكتمل</option><option value="متوقف">⏸️ متوقف</option></select>
         </div>
-        <div class="fg"><label>وصف العمل *</label><textarea class="fc" id="ew-desc" rows="4"></textarea></div>
+        <div class="fg"><label class="opt">📆 سنة الإصدار</label><input class="fc" id="ew-year" type="number" inputmode="numeric" min="1000" max="2100" placeholder="مثال: 2025"></div>
+<div class="fg"><label>وصف العمل *</label><textarea class="fc" id="ew-desc" rows="4"></textarea></div>
         <hr class="section-divider">
         <p style="font-size:.8rem;color:var(--mu);margin-bottom:.8rem;font-weight:700">🛠️ روابط إضافية</p>
         <div class="fg"><label class="opt">💰 رابط الدعم</label><input class="fc" id="ew-support" type="url" placeholder="https://gumroad.com/..."></div>
