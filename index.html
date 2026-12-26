@@ -23,10 +23,11 @@
 window.MV_GENRES = {
   "أكشن":[], "رومانسي":[],
   "فانتازيا":["مظلمة","ملحمية","أساطير وفولكلور"],
-  "رعب":["نفسي","قصص قصيرة مرعبة","ما وراء الطبيعة"],
-  "خيال علمي":["عربي","ديستوبيا"],
+  "رعب":["نفسي","رعب كوني","قصص قصيرة مرعبة","ما وراء الطبيعة"],
+  "خيال علمي":["عربي","ديستوبيا","ما بعد الكارثة","سايبربانك","السفر عبر الزمن"],
+  "عوالم أخرى":["البعد الآخر","العوالم الموازية","إيسيكاي","ما وراء الجدار"],
   "كوميدي":["ساخر","نكت وطرائف"],
-  "درامي":["مأساوي"], "غموض":[],
+  "درامي":["مأساوي"], "غموض":["جريمة","ألغاز"],
   "إسلامي":["سيرة","قصص الأنبياء","كتب إسلامية"],
   "تراث":["كتب تراثية","كتب نادرة"],
   "واقعي":[], "ظلامي داكن":[]
@@ -63,9 +64,9 @@ window.mvMatch = (w,v) => {
 };
 // أقسام الصوتيات وفروعها (الفرع يُحفظ في حقل genre)
 window.MV_AUDIO = Object.fromEntries(Object.entries({
-  "رواية صوتية":"رعب,غموض,جريمة,رومانسية,خيال,خيال علمي,مغامرات,تاريخية,اجتماعية,دراما",
+  "رواية صوتية":"ديستوبيا,ما بعد الكارثة,ما وراء الجدار,البعد الآخر,السفر عبر الزمن,رعب,غموض,جريمة,رومانسية,خيال,خيال علمي,مغامرات,تاريخية,اجتماعية,دراما",
   "كتاب صوتي":"إسلامية,تنمية ذاتية,تاريخ,سير وتراجم,علوم,فلسفة,علم نفس,أعمال ومال,صحة,تقنية,أدب,لغات",
-  "قصة صوتية":"أطفال,قبل النوم,تراثية وشعبية,قصص الأنبياء,عبر وحكم,قصيرة",
+  "قصة صوتية":"ديستوبيا,ما بعد الكارثة,ما وراء الجدار,البعد الآخر,السفر عبر الزمن,أطفال,قبل النوم,تراثية وشعبية,قصص الأنبياء,عبر وحكم,قصيرة",
   "قصص واقعية":"تجارب شخصية,مؤثرة,غريبة,نجاح وكفاح",
   "جرائم صوتية":"جرائم حقيقية,ألغاز غير محلولة,تحقيقات",
   "كوميديا صوتية":"نكت,مواقف مضحكة,اسكتشات,مقالب,ألغاز",
@@ -960,6 +961,38 @@ function mvAudioBar(grid, works){
   }
   return works;
 }
+// أعمال الملف الشخصي: الكتب منفصلة عن الصوتيات
+window.mvProfileWorks = (grid, works) => {
+  if(!grid) return;
+  let bar = grid.previousElementSibling;
+  if(!bar?.classList.contains("mv-pbar")){ bar=document.createElement("div"); bar.className="mv-pbar"; bar.dir="rtl"; grid.before(bar); }
+  let main="books", sub="";
+  const draw = () => {
+    const books=works.filter(w=>!mvIsAudio(w)), audio=works.filter(mvIsAudio);
+    const list = main==="books" ? books : audio;
+    const key = w => main==="books" ? (w.type||"أخرى") : (MV_AUDIO[w.type] ? w.type : "أخرى");
+    const row = items => {
+      const r=document.createElement("div");
+      r.style.cssText="display:flex;flex-wrap:wrap;gap:.4rem;padding:.35rem 0";
+      items.forEach(([text,on,pick])=>{
+        const b=document.createElement("button");
+        b.type="button"; b.className="achip"+(on?" active":""); b.textContent=text;
+        b.onclick=()=>{ pick(); draw(); };
+        r.appendChild(b);
+      });
+      bar.appendChild(r);
+    };
+    bar.innerHTML="";
+    row([["📚 الكتب ("+books.length+")", main==="books", ()=>{main="books";sub="";}],
+         ["🎧 الصوتيات ("+audio.length+")", main==="audio", ()=>{main="audio";sub="";}]]);
+    const keys=[...new Set(list.map(key))];
+    if(keys.length) row([["الكل",!sub,()=>sub=""], ...keys.map(k=>[MV_AUDIO[k]?mvLabel(k):k, sub===k, ()=>sub=k])]);
+    const shown = sub ? list.filter(w=>key(w)===sub) : list;
+    grid.innerHTML = shown.length ? shown.map(w=>workCard(w)).join("")
+      : '<div class="empty-state">'+(main==="books"?"لا توجد كتب بعد 📭":"لا توجد صوتيات بعد 📭")+'</div>';
+  };
+  draw();
+};
 window.mvShowAll = key => {
   window._gridAll = key==="all";
   window._filterType = key;
@@ -2892,6 +2925,7 @@ window.openPublicProfile = async (uid) => {
   G("pp-followers").textContent  = "0";
   G("pp-following").textContent  = "0";
   G("pp-works-count").textContent= "0";
+  if(G("pp-works-grid").previousElementSibling?.classList.contains("mv-pbar")) G("pp-works-grid").previousElementSibling.remove();
   G("pp-works-grid").innerHTML   = '<div class="empty-state"><span class="spin">⏳</span></div>';
   G("pp-cover").style.backgroundImage = "none";
   G("pp-av").style.backgroundImage    = "none";
@@ -2991,12 +3025,10 @@ window.openPublicProfile = async (uid) => {
 
     // ── أعمال المبدع — بدون orderBy لتجنب مشكلة Composite Index ──
     const wSnap = await getDocs(query(collection(db,"works"), where("authorId","==",uid)));
-    const ppWorks = wSnap.docs.map(d=>({id:d.id,...d.data()}))
+    const ppWorks = wSnap.docs.map(d=>mvNorm({id:d.id,...d.data()}))
       .sort((a,b)=>((b.createdAt?.seconds||0)-(a.createdAt?.seconds||0)));
     G("pp-works-count").textContent = ppWorks.length;
-    G("pp-works-grid").innerHTML = ppWorks.length === 0
-      ? '<div class="empty-state">لم ينشر أي عمل بعد 📭</div>'
-      : ppWorks.map(d => workCard(d)).join("");
+    mvProfileWorks(G("pp-works-grid"), ppWorks);
 
     // ── تحديث رابط الصفحة ──
     history.pushState({uid},'','/author/'+uid);
@@ -3085,26 +3117,7 @@ window.loadProfile=async()=>{
   }
   G("p-works-count").textContent = allWorks.length;
 
-  // ── تبويبات الأعمال في الصفحة الشخصية ──
-  const profileTypeTabs = G("p-works-type-tabs");
-  if(profileTypeTabs){
-    profileTypeTabs.querySelectorAll(".ptab").forEach(btn => {
-      btn.onclick = () => {
-        profileTypeTabs.querySelectorAll(".ptab").forEach(b => b.classList.remove("active"));
-        btn.classList.add("active");
-        const type = btn.dataset.type;
-        const filtered = type === "all" ? allWorks : allWorks.filter(w => w.type === type);
-        G("p-works-grid").innerHTML = filtered.length === 0
-          ? '<div class="empty-state">لا توجد أعمال من هذا النوع 📭</div>'
-          : filtered.map(w=>workCard(w)).join("");
-      };
-    });
-  }
-
-  // عرض الأعمال الكاملة افتراضياً
-  G("p-works-grid").innerHTML = allWorks.length === 0
-    ? '<div class="empty-state">لم تنشر أي عمل بعد 📭</div>'
-    : allWorks.map(w=>workCard(w)).join("");
+  mvProfileWorks(G("p-works-grid"), allWorks);
 
   // إعادة حساب النقاط من الأعمال الفعلية
   const realTotalViews = allWorks.reduce((s,w)=>s+(w.views||0),0);
@@ -7010,16 +7023,6 @@ if("serviceWorker" in navigator){
     </div>
     <div style="margin-top:2rem">
       <span class="stag">أعمالي</span>
-      <!-- تبويبات النوع في الصفحة الشخصية -->
-      <div class="type-tabs" id="p-works-type-tabs" dir="rtl" style="margin-top:.8rem">
-        <button class="ptab ttab active" data-type="all">📚 الكل</button>
-        <button class="ptab ttab" data-type="مانجا">⚔️ مانجا</button>
-        <button class="ptab ttab" data-type="ويبتون">📱 ويبتون</button>
-        <button class="ptab ttab" data-type="رواية مصورة">🎨 رواية مصورة</button>
-        <button class="ptab ttab" data-type="رواية">📖 رواية</button>
-        <button class="ptab ttab" data-type="كتاب">📕 كتاب</button>
-        <button class="ptab ttab" data-type="مجلة">📰 مجلة</button>
-      </div>
       <div class="works-grid" id="p-works-grid" style="margin-top:1rem">
         <div class="empty-state">⏳ جاري التحميل...</div>
       </div>
