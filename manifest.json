@@ -1,7 +1,7 @@
 {
-  "name": "MangaVerse — منصة المانجا العربية",
+  "name": "MangaVerse — روايات وكتب ومانجا وصوتيات",
   "short_name": "MangaVerse",
-  "description": "اقرأ وانشر وشارك أعمالك الإبداعية — مانجا، روايات، ويبتون",
+  "description": "اقرأ وانشر الروايات والكتب والمانجا والقصص والأعمال الصوتية",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -33,10 +33,11 @@
   ],
   "screenshots": [
     {
-      "src": "https://ahmnycfbfonmztxmwqdi.supabase.co/storage/v1/object/public/pdfs/uploads/og-image.jpg",
+      "src": "/install-screenshot.png",
       "sizes": "1200x630",
-      "type": "image/jpeg",
-      "label": "الصفحة الرئيسية"
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "MangaVerse"
     }
   ],
   "shortcuts": [

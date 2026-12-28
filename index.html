@@ -9,7 +9,7 @@
 <meta property="og:type" content="website">
 <meta id="og-title" property="og:title" content="MangaVerse | روايات وكتب ومانجا وقصص وأعمال صوتية">
 <meta id="og-desc" property="og:description" content="اقرأ واستمع مجاناً إلى الروايات والكتب والمانجا والقصص والأعمال الصوتية بالعربية من مبدعين مستقلين، وانشر أعمالك وشاركها مع القرّاء.">
-<meta id="og-image" property="og:image" content="https://raw.githubusercontent.com/younesouakka900-droid/%D8%B9%D8%A7%D9%84%D9%85-%D8%A7%D9%84%D9%85%D8%A7%D9%86%D8%AC%D8%A7/main/og-image.jpg">
+<meta id="og-image" property="og:image" content="https://www.mangaverse.top/install-screenshot.png">
 <meta id="og-url" property="og:url" content="https://www.mangaverse.top">
 <link rel="canonical" href="https://www.mangaverse.top/">
 <meta name="author" content="يونس واقا (Younes Ouakka)">
@@ -19,7 +19,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta id="tw-title" name="twitter:title" content="MangaVerse | روايات وكتب ومانجا وقصص وأعمال صوتية">
 <meta name="twitter:description" content="اقرأ واستمع مجاناً إلى الروايات والكتب والمانجا والقصص والأعمال الصوتية بالعربية من مبدعين مستقلين، وانشر أعمالك وشاركها مع القرّاء.">
-<meta id="tw-image" name="twitter:image" content="https://raw.githubusercontent.com/younesouakka900-droid/%D8%B9%D8%A7%D9%84%D9%85-%D8%A7%D9%84%D9%85%D8%A7%D9%86%D8%AC%D8%A7/main/og-image.jpg">
+<meta id="tw-image" name="twitter:image" content="https://www.mangaverse.top/install-screenshot.png">
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@300;400;500;700;800;900&family=Bebas+Neue&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
 
 <script>
@@ -305,13 +305,15 @@ function _cleanUrl(url){
 }
 // يعيد الرموز المشفّرة (&quot; …) إلى أصلها للعرض كنص
 function _plain(v){
-  return String(v||"").replace(/&quot;/g,'"').replace(/&#x27;/g,"'").replace(/&#x2F;/g,"/").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&amp;/g,"&");
+  let s=String(v||""), prev;
+  do{ prev=s; s=s.replace(/&quot;/g,'"').replace(/&#x27;/g,"'").replace(/&#x2F;/g,"/").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&amp;/g,"&"); }while(s!==prev);
+  return s;
 }
 // سنة صالحة أو فراغ
 function mvYear(id){ const n=parseInt(V(id),10); return n>=1000 && n<=2100 ? n : ""; }
 function sanitize(str){
   if(!str) return "";
-  return String(str)
+  return _plain(str)
     .replace(/&/g,"&amp;")
     .replace(/</g,"&lt;")
     .replace(/>/g,"&gt;")
@@ -1532,16 +1534,16 @@ window.openWork=async id=>{
   document.title=`${w.title} — MangaVerse`;
   // تحديث OG meta — اسم مختلف للمعامل لتجنب التعارض مع id
   const _setMeta=(metaId,v)=>{const el=document.getElementById(metaId);if(el)el.setAttribute('content',v);};
-  _setMeta('og-title', w.title+' — MangaVerse');
-  _setMeta('og-desc', w.desc||'اقرأ هذا العمل على MangaVerse');
+  _setMeta('og-title', _plain(w.title)+' — MangaVerse');
+  _setMeta('og-desc', _plain(w.desc)||'اقرأ هذا العمل على MangaVerse');
   _setMeta('og-image', w.coverUrl||'');
   _setMeta('og-url', _workUrl);
-  _setMeta('tw-title', w.title);
+  _setMeta('tw-title', _plain(w.title));
   _setMeta('tw-image', w.coverUrl||'');
   // حفظ بيانات العمل الحالي للمشاركة
-  window._shareWorkTitle = w.title;
+  window._shareWorkTitle = _plain(w.title);
   window._shareWorkUrl   = _workUrl;
-  window._shareWorkDesc  = w.desc || "";
+  window._shareWorkDesc  = _plain(w.desc);
   openModal("m-work");
   setTimeout(()=>updateLikeBtn(id), 300);
   }catch(e){ }
@@ -1646,8 +1648,8 @@ async function mvShowLink(w){
 
 window.openEditWork=w=>{
   G("ew-id").value   = w.id;
-  G("ew-title").value= w.title;
-  G("ew-desc").value = w.desc||"";
+  G("ew-title").value= _plain(w.title);
+  G("ew-desc").value = _plain(w.desc);
   mvNorm(w);
   G("ew-url").value  = (w.fileUrl?.startsWith("http")?w.fileUrl:"");
   G("ew-support").value = w.supportUrl||"";
